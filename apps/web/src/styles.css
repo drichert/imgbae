@@ -192,3 +192,6 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .tag-chip-remove{display:inline-flex;align-items:center;padding-left:0!important}
 .tag-chip-remove:hover{color:#fff}
 .tag-form input{width:100%;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
+
+.image-description { margin-top: 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.image-description button { padding: 6px 10px; }
