@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, File as FileIcon,
-  Folder, Image as ImageIcon, Images, Info, Search, Settings, Workflow, X,
+  Folder, Image as ImageIcon, Images, Info, Search, Settings, Trash2, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
 import MetadataSearch from './MetadataSearch';
@@ -114,6 +114,13 @@ export default function App() {
   const [hasLibraryComfyMetadata, setHasLibraryComfyMetadata] = useState(false);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<LibraryItem | null>(null);
+  const [deleteName, setDeleteName] = useState('');
+  const [deleteToken, setDeleteToken] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
   const [permission, setPermission] = useState(desktopPermission);
@@ -146,6 +153,20 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/capabilities', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Capabilities unavailable');
+        return await response.json() as { deleteRoots: string[] };
+      })
+      .then(({ deleteRoots }) => {
+        if (!controller.signal.aborted && Array.isArray(deleteRoots)) setDeleteRoots(deleteRoots);
+      })
+      .catch(() => { /* Default to read-only if capabilities are unavailable. */ });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     const onHashChange = () => { setFolder(currentHashPath()); setSearch(''); setPage(0); setFilter(''); setSelected(null); };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -162,7 +183,6 @@ export default function App() {
     const url = (search ? '/api/search?' : '/api/browse?') + query;
     if (search || fileSnapshot.current?.folder !== folder) {
       fileSnapshot.current = null;
-      setToast(null);
       setNewFileNames(null);
     }
     let refreshTimer: number | undefined;
@@ -239,7 +259,7 @@ export default function App() {
       window.clearTimeout(refreshTimer);
       controller.abort();
     };
-  }, [folder, page, search, sort, order, notificationsEnabled]);
+  }, [folder, page, search, sort, order, notificationsEnabled, reloadVersion]);
 
   useEffect(() => {
     if (search) return;
@@ -328,6 +348,51 @@ export default function App() {
     setSorting(next);
     try { localStorage.setItem('imgbae.sort', JSON.stringify(next)); } catch { /* Sorting still applies for this visit. */ }
   }
+  function openDelete(item: LibraryItem) {
+    setDeleteTarget(item);
+    setDeleteName('');
+    setDeleteToken('');
+    setDeleteError('');
+  }
+
+  function closeDelete() {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteName('');
+    setDeleteToken('');
+    setDeleteError('');
+  }
+
+  async function confirmDelete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const target = deleteTarget;
+    if (!target || deleting || deleteName !== target.name || !deleteToken) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const response = await fetch('/api/image', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + deleteToken },
+        body: JSON.stringify({
+          path: target.path, confirmName: deleteName, size: target.size, modifiedAt: target.modifiedAt,
+        }),
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) throw new Error(result.error || 'Unable to delete image (' + response.status + ')');
+      setDeleteTarget(null);
+      setDeleteName('');
+      setDeleteToken('');
+      setSelected(null);
+      setToast({ message: target.name + ' deleted permanently' });
+      setReloadVersion((version) => version + 1);
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : 'Deletion failed');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function moveViewer(direction: number) {
     if (!images.length || selectedIndex < 0) return;
     const next = (selectedIndex + direction + images.length) % images.length;
@@ -337,6 +402,10 @@ export default function App() {
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      if (deleteTarget) {
+        if (event.key === 'Escape' && !deleting) closeDelete();
+        return;
+      }
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer')) return;
       if (event.key === 'ArrowLeft') {
@@ -350,7 +419,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, selectedIndex, images]);
+  }, [selected, selectedIndex, images, deleteTarget, deleting]);
 
   const imageCount = browse?.items.filter((item) => item.kind === 'image').length || 0;
   const totalPages = browse?.totalPages ?? 1;
@@ -526,7 +595,16 @@ export default function App() {
               title="Recognized embedded ComfyUI metadata found."
             ><Workflow size={12} strokeWidth={1.7} /> ComfyUI metadata</span>}
           </div>
-          <button className="icon-button" aria-label="Close image viewer" onClick={() => setSelected(null)}><X size={22} /></button>
+          <div className="viewer-actions">
+            {(deleteRoots.includes('') || deleteRoots.includes(selectedItem.path.split('/')[0])) && (
+              <button className="icon-button delete-image-button"
+                aria-label={'Permanently delete ' + selectedItem.name}
+                title="Permanently delete image" onClick={() => openDelete(selectedItem)}>
+                <Trash2 size={18} />
+              </button>
+            )}
+            <button className="icon-button" aria-label="Close image viewer" onClick={() => setSelected(null)}><X size={22} /></button>
+          </div>
         </div>
         <div className="viewer-body" onClick={(event) => event.stopPropagation()}>
           <div className="viewer-canvas">
@@ -552,7 +630,7 @@ export default function App() {
             {selectedItem.name.toLowerCase().endsWith('.png') && (
               <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
             )}
-            <div className="inspector-note">Viewing only. This app does not modify the selected file.</div>
+            <div className="inspector-note">Images are only deleted after explicit confirmation and authorization. No trash or undo.</div>
           </aside>
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
@@ -560,6 +638,37 @@ export default function App() {
           <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close</span>
         </div>
       </div>}
+
+      {deleteTarget && (
+        <div className="delete-backdrop" onClick={closeDelete}>
+          <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title"
+            onClick={(event) => event.stopPropagation()}>
+            <form onSubmit={(event) => { void confirmDelete(event); }}>
+              <h2 id="delete-title">Permanently delete image?</h2>
+              <p>This removes the original file immediately. There is no trash, undo, or recovery in imgbae.</p>
+              <div className="delete-filename" title={deleteTarget.path}>{deleteTarget.path}</div>
+              <label>Type the exact filename to confirm
+                <input autoFocus type="text" autoComplete="off" spellCheck={false}
+                  value={deleteName} onChange={(event) => setDeleteName(event.target.value)}
+                  placeholder={deleteTarget.name} disabled={deleting} />
+              </label>
+              <label>Deletion access token
+                <input type="password" autoComplete="off" value={deleteToken} disabled={deleting}
+                  onChange={(event) => setDeleteToken(event.target.value)}
+                  placeholder="IMGBAE_DELETE_TOKEN" />
+              </label>
+              {deleteError && <p className="delete-error" role="alert">{deleteError}</p>}
+              <div className="delete-actions">
+                <button type="button" onClick={closeDelete} disabled={deleting}>Cancel</button>
+                <button className="delete-confirm" type="submit"
+                  disabled={deleting || deleteName !== deleteTarget.name || !deleteToken}>
+                  {deleting ? 'Deleting…' : 'Delete permanently'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

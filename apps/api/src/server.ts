@@ -1,4 +1,5 @@
 import fastify from 'fastify';
+import { permanentlyDeleteImage, DeleteRejected, matchesDeleteToken } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig } from './config.js';
 import sharp from 'sharp';
 import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type SamplerFilters } from './comfyPrompt.js';
@@ -32,6 +33,7 @@ type SortKey = 'name' | 'modified' | 'size';
 type BrowseQuery = { path?: string; page?: string; sort?: string; order?: string; includeFileNames?: string };
 const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
+type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type SearchQuery = SamplerFilters & { page?: string; options?: string; presence?: string; node?: string | string[] };
 const pageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
@@ -148,6 +150,22 @@ async function main(): Promise<void> {
   const rootsByName = new Map(roots.map((root) => [root.name, root]));
   const legacyRoot = rootsByName.get('');
 
+  // Destructive access is off unless BOTH a strong secret and an explicit root allowlist exist.
+  const deleteToken = process.env.IMGBAE_DELETE_TOKEN;
+  const deleteRootsRaw = process.env.IMGBAE_DELETE_ROOTS;
+  let deleteRoots = new Set<string>();
+  if (deleteToken !== undefined || deleteRootsRaw !== undefined) {
+    if (!deleteToken || deleteToken.length < 32 || deleteToken !== deleteToken.trim() || !deleteRootsRaw) {
+      throw new Error('Set IMGBAE_DELETE_TOKEN (at least 32 characters) and IMGBAE_DELETE_ROOTS together to enable deletion.');
+    }
+    const permitted = parseJson(deleteRootsRaw, 'IMGBAE_DELETE_ROOTS');
+    if (!Array.isArray(permitted) || !permitted.length ||
+        permitted.some((name) => typeof name !== 'string' || !rootsByName.has(name))) {
+      throw new Error('IMGBAE_DELETE_ROOTS must be a JSON array of configured library root names (use "" for IMGBAE_ROOT).');
+    }
+    deleteRoots = new Set(permitted as string[]);
+  }
+
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {
       throw new ForbiddenPath('Invalid path');
@@ -189,6 +207,10 @@ async function main(): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ForbiddenPath) {
       void reply.code(403).send({ error: error.message });
+    } else if (error instanceof DeleteRejected) {
+      void reply.code(error.statusCode).send({ error: error.message });
+    } else if (code === 'EACCES' || code === 'EPERM') {
+      void reply.code(403).send({ error: 'Permission denied' });
     } else if (code === 'ENOENT' || code === 'ENOTDIR') {
       void reply.code(404).send({ error: 'Not found' });
     } else {
@@ -198,6 +220,7 @@ async function main(): Promise<void> {
   });
 
   app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/capabilities', async () => ({ deleteRoots: [...deleteRoots] }));
 
   app.get('/api/roots', async () => ({
     roots: roots.filter(({ name }) => name)
@@ -486,8 +509,35 @@ async function main(): Promise<void> {
     return reply.type(mime).header('Cache-Control', 'private, max-age=300').send(createReadStream(file));
   });
 
+  app.delete<{ Body: DeleteBody }>('/api/image', async (request, reply) => {
+    if (!deleteToken || !deleteRoots.size) {
+      return reply.code(403).send({ error: 'Permanent deletion is disabled on this server.' });
+    }
+    if (!matchesDeleteToken(request.headers.authorization, deleteToken)) {
+      return reply.code(401).send({ error: 'Invalid deletion access token.' });
+    }
+    const body = request.body;
+    if (!body || typeof body.path !== 'string' || typeof body.confirmName !== 'string' ||
+        typeof body.size !== 'number' || !Number.isSafeInteger(body.size) || body.size < 0 ||
+        typeof body.modifiedAt !== 'string' || body.modifiedAt.length > 50 ||
+        body.confirmName.length > 255) {
+      return reply.code(400).send({ error: 'Invalid image deletion request.' });
+    }
+    const { root, file } = await resolveSafe(body.path);
+    if (!deleteRoots.has(root.name)) {
+      return reply.code(403).send({ error: 'Deletion is not permitted for this library root.' });
+    }
+    if (publicPath(root, file) !== body.path) throw new ForbiddenPath('Non-canonical image path');
+    await permanentlyDeleteImage(root.directory, file, {
+      name: body.confirmName, size: body.size, modifiedAt: body.modifiedAt,
+    });
+    metadataCache.clear();
+    searchCache.delete(file);
+    return { deleted: true, path: body.path };
+  });
+
   await app.listen(address);
-  app.log.info({ roots: roots.map(({ directory }) => directory) }, 'Serving read-only image library');
+  app.log.info({ roots: roots.map(({ directory }) => directory), deletionEnabled: deleteRoots.size > 0 }, 'Serving image library');
 }
 
 main().catch((error: unknown) => {
