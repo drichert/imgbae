@@ -22,7 +22,8 @@ The user-facing product should become useful **before** any advanced processing 
 - [ ] Provenance catalog distinct from mutable embedded metadata
 
 ## 3. Image management
-- [ ] Rename, move, copy, and permanent delete (no trash), with explicit confirmation
+- [x] Opt-in, single-image permanent delete (no trash), with server-side root allowlist, bearer-token authorization and exact filename confirmation
+- [ ] Rename, move, copy and batch deletion
 - [ ] Metadata edit and selective/batch stripping via ExifTool
 - [ ] Batch-job queue, cancellation, progress, and overwrite policies
 
