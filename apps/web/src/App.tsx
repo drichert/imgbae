@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, File as FileIcon,
+  ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
   Folder, Image as ImageIcon, Images, Info, Search, Settings, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
@@ -526,7 +526,11 @@ export default function App() {
               title="Recognized embedded ComfyUI metadata found."
             ><Workflow size={12} strokeWidth={1.7} /> ComfyUI metadata</span>}
           </div>
-          <button className="icon-button" aria-label="Close image viewer" onClick={() => setSelected(null)}><X size={22} /></button>
+          <div className="viewer-actions">
+            <a className="icon-button" href={resourceUrl('image', selectedItem) + '&download=1'} download={selectedItem.name}
+              aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
+            <button className="icon-button" aria-label="Close image viewer" onClick={() => setSelected(null)}><X size={22} /></button>
+          </div>
         </div>
         <div className="viewer-body" onClick={(event) => event.stopPropagation()}>
           <div className="viewer-canvas">

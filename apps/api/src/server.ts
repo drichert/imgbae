@@ -5,7 +5,7 @@ import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type Sampl
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const imageMime: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -23,6 +23,12 @@ type Item = {
   hasComfyUiMetadata: boolean;
 };
 
+// ASCII fallback for old clients, with the exact UTF-8 name in filename*.
+function attachment(name: string): string {
+  const fallback = name.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
 async function imageDimensions(file: string) {
   const metadata = await sharp(file).metadata().catch(() => null);
   return { width: metadata?.autoOrient.width ?? null, height: metadata?.autoOrient.height ?? null };
@@ -32,6 +38,7 @@ type SortKey = 'name' | 'modified' | 'size';
 type BrowseQuery = { path?: string; page?: string; sort?: string; order?: string; includeFileNames?: string };
 const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
+type ImageQuery = PathQuery & { download?: string };
 type SearchQuery = SamplerFilters & { page?: string; options?: string; presence?: string; node?: string | string[] };
 const pageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
@@ -481,8 +488,9 @@ async function main(): Promise<void> {
     return reply.type('image/webp').header('Cache-Control', 'private, max-age=300').send(buffer);
   });
 
-  app.get<{ Querystring: PathQuery }>('/api/image', async (request, reply) => {
+  app.get<{ Querystring: ImageQuery }>('/api/image', async (request, reply) => {
     const { file, mime } = await imageFile(request.query.path);
+    if (request.query.download === '1') reply.header('Content-Disposition', attachment(basename(file)));
     return reply.type(mime).header('Cache-Control', 'private, max-age=300').send(createReadStream(file));
   });
 

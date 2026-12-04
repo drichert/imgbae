@@ -94,6 +94,7 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .viewer-title{min-width:0;display:flex;align-items:center;gap:11px;color:#e5e5eb;font-size:14px;font-weight:600}
 .viewer-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .icon-button{border:0;color:#c8cbd5;background:#292c35;padding:9px;display:grid;place-items:center;border-radius:8px}
+.viewer-actions{display:flex;flex:none;gap:8px}
 .viewer-body{display:flex;min-height:0;flex:1}
 .viewer-canvas{display:flex;align-items:center;justify-content:center;flex:1;position:relative;min-width:0;padding:25px 57px}
 .viewer-canvas img{max-width:100%;max-height:100%;object-fit:contain;min-width:0;min-height:0}
