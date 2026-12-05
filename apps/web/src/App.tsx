@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, File as FileIcon,
+  ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
   Folder, Image as ImageIcon, Images, Info, Search, Settings, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
@@ -73,6 +73,9 @@ function currentHashPath(): string {
 function resourceUrl(route: string, item: LibraryItem): string {
   return '/api/' + route + '?path=' + encodeURIComponent(item.path) +
     '&v=' + encodeURIComponent(item.modifiedAt);
+}
+function downloadUrl(item: LibraryItem): string {
+  return resourceUrl('image', item) + '&download=1';
 }
 function friendlySize(value: number): string {
   if (!value) return '0B';
@@ -478,30 +481,34 @@ export default function App() {
               const megapixels = friendlyMegapixels(item);
               const isNewImage = item.kind === 'image' && newFileNames?.has(item.name);
               return (
-                <button key={item.path} className={isNewImage ? 'tile tile-new' : 'tile'}
-                  onClick={() => item.kind === 'image' ? setSelected(item.path) : undefined}
-                  disabled={item.kind === 'file'} title={item.name}>
-                  <div className="tile-preview">
-                    {item.kind === 'image'
-                      ? <img src={resourceUrl('thumbnail', item)} loading="lazy" alt="" />
-                      : <FileIcon size={38} strokeWidth={1.1} />}
-                  </div>
-                  <div className="tile-info">
-                    <div className="tile-name">{item.name}</div>
-                    {search && <div className="tile-location" title={item.path}>
-                      {item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : 'Library'}
-                    </div>}
-                    <div className="tile-sub">
-                      {item.hasComfyUiMetadata && (
-                        <img className="tile-comfy-logo" src={import.meta.env.BASE_URL + 'comfyui.svg'}
-                          width={20} height={20} alt="ComfyUI metadata detected" title="ComfyUI metadata detected" />
-                      )}
-                      <span>{friendlySize(item.size)}</span>
-                      {megapixels && <span>{megapixels}</span>}
-                      {dimensions && <span>{dimensions}</span>}
+                <div key={item.path} className="tile-cell">
+                  <button className={isNewImage ? 'tile tile-new' : 'tile'}
+                    onClick={() => item.kind === 'image' ? setSelected(item.path) : undefined}
+                    disabled={item.kind === 'file'} title={item.name}>
+                    <div className="tile-preview">
+                      {item.kind === 'image'
+                        ? <img src={resourceUrl('thumbnail', item)} loading="lazy" alt="" />
+                        : <FileIcon size={38} strokeWidth={1.1} />}
                     </div>
-                  </div>
-                </button>
+                    <div className="tile-info">
+                      <div className="tile-name">{item.name}</div>
+                      {search && <div className="tile-location" title={item.path}>
+                        {item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : 'Library'}
+                      </div>}
+                      <div className="tile-sub">
+                        {item.hasComfyUiMetadata && (
+                          <img className="tile-comfy-logo" src={import.meta.env.BASE_URL + 'comfyui.svg'}
+                            width={20} height={20} alt="ComfyUI metadata detected" title="ComfyUI metadata detected" />
+                        )}
+                        <span>{friendlySize(item.size)}</span>
+                        {megapixels && <span>{megapixels}</span>}
+                        {dimensions && <span>{dimensions}</span>}
+                      </div>
+                    </div>
+                  </button>
+                  {item.kind === 'image' && <a className="tile-download" href={downloadUrl(item)} download={item.name}
+                    aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>}
+                </div>
               );
             })}
           </div>
@@ -526,7 +533,11 @@ export default function App() {
               title="Recognized embedded ComfyUI metadata found."
             ><Workflow size={12} strokeWidth={1.7} /> ComfyUI metadata</span>}
           </div>
-          <button className="icon-button" aria-label="Close image viewer" onClick={() => setSelected(null)}><X size={22} /></button>
+          <div className="viewer-actions">
+            <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
+              aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
+            <button className="icon-button" aria-label="Close image viewer" onClick={() => setSelected(null)}><X size={22} /></button>
+          </div>
         </div>
         <div className="viewer-body" onClick={(event) => event.stopPropagation()}>
           <div className="viewer-canvas">

@@ -63,7 +63,15 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .counter{font-size:12px;color:#818593}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(177px,1fr));gap:17px}
 .tile{display:flex;flex-direction:column;align-items:stretch;background:#1a1c22;border:1px solid #292c34;border-radius:12px;padding:0;overflow:hidden;color:inherit;text-align:left;min-width:0;transition:border-color .15s ease,transform .15s ease}
-.tile:not(:disabled):hover{border-color:#737a9f;transform:translateY(-2px)}
+.tile:not(:disabled):hover,.tile-cell:hover>.tile:not(:disabled){border-color:#737a9f;transform:translateY(-2px)}
+/* The download link is a sibling of the tile button, since links can't nest inside buttons. */
+.tile-cell{position:relative;display:flex;min-width:0}
+.tile-cell>.tile{flex:1}
+.tile-download{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:#e5e6ec;background:#1a1c22d9;border:1px solid #3a3e4b;opacity:0;transition:opacity .15s ease,transform .15s ease,border-color .15s ease}
+.tile-cell:hover .tile-download{opacity:1;transform:translateY(-2px)}
+.tile-download:focus-visible{opacity:1}
+.tile-download:hover{border-color:#737a9f}
+@media(hover:none){.tile-download{opacity:1}}
 .tile:disabled{opacity:.55}
 .tile-new{position:relative}
 .tile-new::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px #a2abf8,inset 0 0 24px #a2abf84d;pointer-events:none;animation:new-image-highlight 4s ease-out forwards}
@@ -94,6 +102,7 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .viewer-title{min-width:0;display:flex;align-items:center;gap:11px;color:#e5e5eb;font-size:14px;font-weight:600}
 .viewer-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .icon-button{border:0;color:#c8cbd5;background:#292c35;padding:9px;display:grid;place-items:center;border-radius:8px}
+.viewer-actions{display:flex;flex:none;gap:8px}
 .viewer-body{display:flex;min-height:0;flex:1}
 .viewer-canvas{display:flex;align-items:center;justify-content:center;flex:1;position:relative;min-width:0;padding:25px 57px}
 .viewer-canvas img{max-width:100%;max-height:100%;object-fit:contain;min-width:0;min-height:0}
