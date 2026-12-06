@@ -9,7 +9,7 @@ The current development environment is not a hardened production server. It is i
 - Both processes reject wildcard and public-address host bindings. Hostnames and public IPs are not accepted. `::1` is accepted for local-only use.
 - Neither process configures router port forwarding, UPnP, a public proxy, or a cloud tunnel.
 - Browse, image and metadata GET APIs are read-only, **but image contents and metadata are visible to anyone who can connect**. Do not share with an untrusted LAN.
-- Set `IMGBAE_DELETE_ROOTS` to enable deletion for specific roots. Anyone with API access can delete images in those roots.
+- Set `deleteRoots` in the JSON config or `IMGBAE_DELETE_ROOTS` in the environment to enable deletion for specific roots. Anyone with API access can delete images in those roots.
 
 ## Trusted-LAN development access
 
@@ -44,7 +44,7 @@ Before rename, move, batch edits or metadata writes become available over LAN:
 - [ ] `IMGBAE_WEB_HOST=0.0.0.0` and `IMGBAE_HOST=0.0.0.0` fail with a clear error.
 - [ ] An ordinary browser on the trusted LAN can browse images only after explicit LAN binding.
 - [ ] A client outside the trusted LAN cannot reach the service under the configured router/firewall rules.
-- [ ] Without delete environment variables, DELETE /api/image is denied.
+- [ ] With no enabled delete roots, DELETE /api/image is denied.
 - [ ] With deletion enabled, non-allowlisted roots, symlink aliases, directories and stale file snapshots are rejected.
 - [ ] A confirmed deletion removes only the selected image and updates the gallery.
 

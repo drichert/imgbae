@@ -49,3 +49,15 @@ export function apiAddress(config) {
   }
   return { host, port };
 }
+
+/** @param {Record<string, unknown>} config @param {ReadonlyMap<string, unknown>} roots @returns {Set<string>} */
+export function resolveDeleteRoots(config, roots) {
+  const override = process.env.IMGBAE_DELETE_ROOTS;
+  const source = override === undefined ? 'Config deleteRoots' : 'IMGBAE_DELETE_ROOTS';
+  const names = override === undefined ? config.deleteRoots : parseJson(override, source);
+  if (names === undefined) return new Set();
+  if (!Array.isArray(names) || names.some(name => typeof name !== 'string' || !roots.has(name))) {
+    throw new Error(source + ' must be an array of configured library root names (use "" for IMGBAE_ROOT).');
+  }
+  return new Set(names);
+}

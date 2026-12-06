@@ -1,6 +1,6 @@
 import fastify from 'fastify';
 import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
-import { apiAddress, isObject, parseJson, readConfig } from './config.js';
+import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots } from './config.js';
 import sharp from 'sharp';
 import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type SamplerFilters } from './comfyPrompt.js';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
@@ -157,16 +157,7 @@ async function main(): Promise<void> {
   const rootsByName = new Map(roots.map((root) => [root.name, root]));
   const legacyRoot = rootsByName.get('');
 
-  const deleteRootsRaw = process.env.IMGBAE_DELETE_ROOTS;
-  let deleteRoots = new Set<string>();
-  if (deleteRootsRaw !== undefined) {
-    const permitted = parseJson(deleteRootsRaw, 'IMGBAE_DELETE_ROOTS');
-    if (!Array.isArray(permitted) || !permitted.length ||
-        permitted.some((name) => typeof name !== 'string' || !rootsByName.has(name))) {
-      throw new Error('IMGBAE_DELETE_ROOTS must be a JSON array of configured library root names (use "" for IMGBAE_ROOT).');
-    }
-    deleteRoots = new Set(permitted as string[]);
-  }
+  const deleteRoots = resolveDeleteRoots(config, rootsByName);
 
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {

@@ -68,9 +68,21 @@ Optional API environment variables: `IMGBAE_PORT=3001`, `IMGBAE_HOST=127.0.0.1`.
 
 ### Opt-in permanent image deletion
 
-Deletion is **off by default**. Set `IMGBAE_DELETE_ROOTS` to a JSON array of library root names, such as `["ComfyUI outputs"]`. For a single `IMGBAE_ROOT` library, use `[""]`. Anyone who can reach the API can delete images in the enabled roots.
+Deletion is **off by default**. In the file selected by `IMGBAE_CONFIG`, add `deleteRoots` alongside `roots`. List the exact names of folders where deletion is enabled. Anyone who can reach the API can delete images in those roots.
 
-Example for a single root
+```json
+{
+  "roots": {
+    "ComfyUI outputs": "/absolute/path/to/output",
+    "Archive": "/mnt/photos/archive"
+  },
+  "deleteRoots": ["ComfyUI outputs"]
+}
+```
+
+Restart the API and reload the viewer after editing the file. `IMGBAE_DELETE_ROOTS`, when set, replaces the config list. An empty array disables deletion. For a single `IMGBAE_ROOT` library, use `[""]` to enable its unnamed root.
+
+Example environment settings for a single root
 
 ```sh
 export IMGBAE_DELETE_ROOTS='[""]'
