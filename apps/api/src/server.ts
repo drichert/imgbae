@@ -1,5 +1,6 @@
 import fastify from 'fastify';
-import { apiAddress, isObject, parseJson, readConfig } from './config.js';
+import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
+import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots } from './config.js';
 import sharp from 'sharp';
 import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type SamplerFilters } from './comfyPrompt.js';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
@@ -38,6 +39,7 @@ type SortKey = 'name' | 'modified' | 'size';
 type BrowseQuery = { path?: string; page?: string; sort?: string; order?: string; includeFileNames?: string };
 const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
+type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
 type SearchQuery = SamplerFilters & { page?: string; options?: string; presence?: string; node?: string | string[] };
 const pageSize = 96;
@@ -155,6 +157,8 @@ async function main(): Promise<void> {
   const rootsByName = new Map(roots.map((root) => [root.name, root]));
   const legacyRoot = rootsByName.get('');
 
+  const deleteRoots = resolveDeleteRoots(config, rootsByName);
+
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {
       throw new ForbiddenPath('Invalid path');
@@ -196,6 +200,10 @@ async function main(): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ForbiddenPath) {
       void reply.code(403).send({ error: error.message });
+    } else if (error instanceof DeleteRejected) {
+      void reply.code(error.statusCode).send({ error: error.message });
+    } else if (code === 'EACCES' || code === 'EPERM') {
+      void reply.code(403).send({ error: 'Permission denied' });
     } else if (code === 'ENOENT' || code === 'ENOTDIR') {
       void reply.code(404).send({ error: 'Not found' });
     } else {
@@ -205,6 +213,7 @@ async function main(): Promise<void> {
   });
 
   app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/capabilities', async () => ({ deleteRoots: [...deleteRoots] }));
 
   app.get('/api/roots', async () => ({
     roots: roots.filter(({ name }) => name)
@@ -494,8 +503,34 @@ async function main(): Promise<void> {
     return reply.type(mime).header('Cache-Control', 'private, max-age=300').send(createReadStream(file));
   });
 
+  app.delete<{ Body: DeleteBody }>('/api/image', async (request, reply) => {
+    if (!deleteRoots.size) {
+      return reply.code(403).send({ error: 'Permanent deletion is disabled on this server.' });
+    }
+    const body = request.body;
+    if (!body || typeof body.path !== 'string' || typeof body.confirmName !== 'string' ||
+        typeof body.size !== 'number' || !Number.isSafeInteger(body.size) || body.size < 0 ||
+        typeof body.modifiedAt !== 'string' || body.modifiedAt.length > 50 ||
+        body.confirmName.length > 255) {
+      return reply.code(400).send({ error: 'Invalid image deletion request.' });
+    }
+    const { root, file } = await resolveSafe(body.path);
+    if (!deleteRoots.has(root.name) || roots.some((other) =>
+      isWithinRoot(root.directory, other.directory) &&
+      isWithinRoot(other.directory, file) && !deleteRoots.has(other.name))) {
+      return reply.code(403).send({ error: 'Deletion is not permitted for this library root.' });
+    }
+    if (publicPath(root, file) !== body.path) throw new ForbiddenPath('Non-canonical image path');
+    await permanentlyDeleteImage(root.directory, file, {
+      name: body.confirmName, size: body.size, modifiedAt: body.modifiedAt,
+    });
+    metadataCache.clear();
+    searchCache.delete(file);
+    return { deleted: true, path: body.path };
+  });
+
   await app.listen(address);
-  app.log.info({ roots: roots.map(({ directory }) => directory) }, 'Serving read-only image library');
+  app.log.info({ roots: roots.map(({ directory }) => directory), deletionEnabled: deleteRoots.size > 0 }, 'Serving image library');
 }
 
 main().catch((error: unknown) => {

@@ -14,7 +14,7 @@ The first PR is deliberately **read-only**:
 - Show a ComfyUI metadata indicator for PNGs containing recognizable embedded prompt or workflow fields (read-only, bounded metadata reads)
 - Inspect embedded PNG text metadata (readable or raw) and search the collection by ComfyUI prompt, sampler, scheduler, steps, CFG and node types (on-demand scan)
 
-There is no delete, rename, write, upload or conversion API in milestone 1.
+Milestone 1 shipped with no delete, rename, write, upload or conversion APIs. An explicitly opt-in, single-image deletion API has since been added; see below.
 
 ### Requirements
 
@@ -58,7 +58,7 @@ IMGBAE_ROOT=/absolute/path/to/images IMGBAE_WEB_HOST=192.168.1.50 npm run dev
 
 Replace `192.168.1.50` with the actual address on the machine running imgbae. From another LAN device, open `http://192.168.1.50:5173`. The API should remain bound to `127.0.0.1`; only port 5173 needs to be reachable across the trusted LAN. Configure any host firewall to allow it **only from the trusted local subnet**.
 
-The server refuses wildcard (`0.0.0.0`) and public-IP bindings for both API and development frontend. These checks reduce accidental exposure, but **cannot defeat router port-forwarding, a publicly reachable reverse proxy, a tunnel, or an insecure host firewall**. Do not enable those routes. The initial read-only app has no authentication, so every permitted LAN user can view the library. Require authentication and authorization **before** enabling rename, move, delete or metadata writes. See [network-access guidance](docs/NETWORK_ACCESS.md).
+The server refuses wildcard (`0.0.0.0`) and public-IP bindings for both API and development frontend. These checks reduce accidental exposure, but **cannot defeat router port-forwarding, a publicly reachable reverse proxy, a tunnel, or an insecure host firewall**. Do not enable those routes. Library browsing has no authentication, so anyone who can reach the trusted-LAN UI can view images. Deletion is separately disabled by default and requires a server-side root allowlist. Do not expose this development app on an untrusted network; require full authentication and authorization before additional writes. See [network-access guidance](docs/NETWORK_ACCESS.md).
 
 If your images live on another LAN machine, **mount the remote share** on the machine running the API (NFS, SMB/CIFS, sshfs, etc.), then configure the mount in your config file, `IMGBAE_ROOTS`, or `IMGBAE_ROOT`. The app does not require an agent on your NAS. Current development targets local disks, so share performance hasn't been tested yet; see [docs/NETWORK_SHARES.md](docs/NETWORK_SHARES.md).
 
@@ -66,7 +66,32 @@ When upgrading an existing deployment, update its exported configuration variabl
 
 Optional API environment variables: `IMGBAE_PORT=3001`, `IMGBAE_HOST=127.0.0.1`. Prefer keeping the API on loopback and using the web proxy for trusted-LAN access. Do **not** expose the unauthenticated API or development server to the internet or an untrusted LAN. Authentication and production deployment are separate milestones. Prefer an SSH tunnel for remote access outside your home LAN.
 
-### Build
+### Opt-in permanent image deletion
+
+Deletion is **off by default**. In the file selected by `IMGBAE_CONFIG`, add `deleteRoots` alongside `roots`. List the exact names of folders where deletion is enabled. Anyone who can reach the API can delete images in those roots.
+
+```json
+{
+  "roots": {
+    "ComfyUI outputs": "/absolute/path/to/output",
+    "Archive": "/mnt/photos/archive"
+  },
+  "deleteRoots": ["ComfyUI outputs"]
+}
+```
+
+Restart the API and reload the viewer after editing the file. `IMGBAE_DELETE_ROOTS`, when set, replaces the config list. An empty array disables deletion. For a single `IMGBAE_ROOT` library, use `[""]` to enable its unnamed root.
+
+Example environment settings for a single root
+
+```sh
+export IMGBAE_DELETE_ROOTS='[""]'
+IMGBAE_ROOT=/absolute/path/to/images npm run dev
+```
+
+Open an image, click the trash icon, review the path, and choose **Delete permanently** or **Cancel**. The API checks the permitted root, file type, size, and modification time before removing the original file. There is no trash or undo.
+
+## Build
 
 ```sh
 npm ci
@@ -85,4 +110,4 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the explicitly staged features, inclu
 
 ## Safety
 
-Every API request must resolve inside the selected configured library root, including after resolving symlinks. Unsupported files cannot be served through the image endpoint. All milestone-1 routes are read-only. Subsequent destructive operations will require separate review and explicit confirmations.
+Every API request must resolve inside the selected configured library root, including after resolving symlinks. Unsupported files cannot be served through the image endpoint. Read-only behavior remains the default. The deletion endpoint requires an explicitly enabled root.

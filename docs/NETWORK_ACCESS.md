@@ -8,7 +8,8 @@ The current development environment is not a hardened production server. It is i
 - Fastify API: binds to `127.0.0.1:3001` unless explicitly configured. Keep it on loopback; Vite proxies `/api` to it.
 - Both processes reject wildcard and public-address host bindings. Hostnames and public IPs are not accepted. `::1` is accepted for local-only use.
 - Neither process configures router port forwarding, UPnP, a public proxy, or a cloud tunnel.
-- All browse/image APIs are currently read-only, **but image contents and metadata are visible to anyone who can connect**. Do not share with an untrusted LAN.
+- Browse, image and metadata GET APIs are read-only, **but image contents and metadata are visible to anyone who can connect**. Do not share with an untrusted LAN.
+- Set `deleteRoots` in the JSON config or `IMGBAE_DELETE_ROOTS` in the environment to enable deletion for specific roots. Anyone with API access can delete images in those roots.
 
 ## Trusted-LAN development access
 
@@ -20,9 +21,15 @@ The current development environment is not a hardened production server. It is i
 
 Binding to a private interface is **not** itself source-IP authorization. NAT port forwarding can make a private interface publicly reachable. A reverse proxy or VPN can also change what appears local. The router and firewall must enforce the network boundary. An application IP allowlist may be useful later but is not a substitute for authentication.
 
+## Permanent image deletion (opt-in)
+
+The viewer asks for confirmation before deleting an image. The API accepts deletion requests from any client that can reach it. Enable deletion only on a trusted network. See the [configuration example](../README.md#opt-in-permanent-image-deletion).
+
+The DELETE route re-checks canonical paths, image file type, permitted roots and file size/modification time before unlinking. Directories and symlink aliases are refused. Filesystem path checks cannot provide an atomic defense against a malicious local process replacing directories between verification and unlink; run imgbae under a minimally privileged OS account and only permit writes to intended directories.
+
 ## Future destructive operations
 
-Before rename, move, permanent deletion, batch edits or metadata writes become available over LAN:
+Before rename, move, batch edits or metadata writes become available over LAN:
 
 - Require real authentication and per-request authorization (not just checking an HTTP Origin header).
 - Restrict write operations to explicitly permitted library roots, and re-check file identities and symlink boundaries immediately before mutation.
@@ -37,6 +44,8 @@ Before rename, move, permanent deletion, batch edits or metadata writes become a
 - [ ] `IMGBAE_WEB_HOST=0.0.0.0` and `IMGBAE_HOST=0.0.0.0` fail with a clear error.
 - [ ] An ordinary browser on the trusted LAN can browse images only after explicit LAN binding.
 - [ ] A client outside the trusted LAN cannot reach the service under the configured router/firewall rules.
-- [ ] No delete/mutation routes exist in this milestone.
+- [ ] With no enabled delete roots, DELETE /api/image is denied.
+- [ ] With deletion enabled, non-allowlisted roots, symlink aliases, directories and stale file snapshots are rejected.
+- [ ] A confirmed deletion removes only the selected image and updates the gallery.
 
 These items require testing on the actual deployment machine and network. A code review alone is not proof that the router/firewall is correctly configured.
