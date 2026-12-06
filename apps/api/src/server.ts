@@ -1,5 +1,5 @@
 import fastify from 'fastify';
-import { permanentlyDeleteImage, DeleteRejected, matchesDeleteToken } from './deleteImage.js';
+import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig } from './config.js';
 import sharp from 'sharp';
 import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type SamplerFilters } from './comfyPrompt.js';
@@ -157,14 +157,9 @@ async function main(): Promise<void> {
   const rootsByName = new Map(roots.map((root) => [root.name, root]));
   const legacyRoot = rootsByName.get('');
 
-  // Destructive access is off unless BOTH a strong secret and an explicit root allowlist exist.
-  const deleteToken = process.env.IMGBAE_DELETE_TOKEN;
   const deleteRootsRaw = process.env.IMGBAE_DELETE_ROOTS;
   let deleteRoots = new Set<string>();
-  if (deleteToken !== undefined || deleteRootsRaw !== undefined) {
-    if (!deleteToken || deleteToken.length < 32 || deleteToken !== deleteToken.trim() || !deleteRootsRaw) {
-      throw new Error('Set IMGBAE_DELETE_TOKEN (at least 32 characters) and IMGBAE_DELETE_ROOTS together to enable deletion.');
-    }
+  if (deleteRootsRaw !== undefined) {
     const permitted = parseJson(deleteRootsRaw, 'IMGBAE_DELETE_ROOTS');
     if (!Array.isArray(permitted) || !permitted.length ||
         permitted.some((name) => typeof name !== 'string' || !rootsByName.has(name))) {
@@ -518,11 +513,8 @@ async function main(): Promise<void> {
   });
 
   app.delete<{ Body: DeleteBody }>('/api/image', async (request, reply) => {
-    if (!deleteToken || !deleteRoots.size) {
+    if (!deleteRoots.size) {
       return reply.code(403).send({ error: 'Permanent deletion is disabled on this server.' });
-    }
-    if (!matchesDeleteToken(request.headers.authorization, deleteToken)) {
-      return reply.code(401).send({ error: 'Invalid deletion access token.' });
     }
     const body = request.body;
     if (!body || typeof body.path !== 'string' || typeof body.confirmName !== 'string' ||

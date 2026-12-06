@@ -119,8 +119,6 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<LibraryItem | null>(null);
-  const [deleteName, setDeleteName] = useState('');
-  const [deleteToken, setDeleteToken] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
@@ -353,39 +351,33 @@ export default function App() {
   }
   function openDelete(item: LibraryItem) {
     setDeleteTarget(item);
-    setDeleteName('');
-    setDeleteToken('');
     setDeleteError('');
   }
 
   function closeDelete() {
     if (deleting) return;
     setDeleteTarget(null);
-    setDeleteName('');
-    setDeleteToken('');
     setDeleteError('');
   }
 
   async function confirmDelete(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const target = deleteTarget;
-    if (!target || deleting || deleteName !== target.name || !deleteToken) return;
+    if (!target || deleting) return;
     setDeleting(true);
     setDeleteError('');
     try {
       const response = await fetch('/api/image', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + deleteToken },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          path: target.path, confirmName: deleteName, size: target.size, modifiedAt: target.modifiedAt,
+          path: target.path, confirmName: target.name, size: target.size, modifiedAt: target.modifiedAt,
         }),
         cache: 'no-store',
       });
       const result = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(result.error || 'Unable to delete image (' + response.status + ')');
       setDeleteTarget(null);
-      setDeleteName('');
-      setDeleteToken('');
       setSelected(null);
       setToast({ message: target.name + ' deleted permanently' });
       setReloadVersion((version) => version + 1);
@@ -639,7 +631,7 @@ export default function App() {
             {selectedItem.name.toLowerCase().endsWith('.png') && (
               <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
             )}
-            <div className="inspector-note">Images are only deleted after explicit confirmation and authorization. No trash or undo.</div>
+            <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
@@ -656,21 +648,11 @@ export default function App() {
               <h2 id="delete-title">Permanently delete image?</h2>
               <p>This removes the original file immediately. There is no trash, undo, or recovery in imgbae.</p>
               <div className="delete-filename" title={deleteTarget.path}>{deleteTarget.path}</div>
-              <label>Type the exact filename to confirm
-                <input autoFocus type="text" autoComplete="off" spellCheck={false}
-                  value={deleteName} onChange={(event) => setDeleteName(event.target.value)}
-                  placeholder={deleteTarget.name} disabled={deleting} />
-              </label>
-              <label>Deletion access token
-                <input type="password" autoComplete="off" value={deleteToken} disabled={deleting}
-                  onChange={(event) => setDeleteToken(event.target.value)}
-                  placeholder="IMGBAE_DELETE_TOKEN" />
-              </label>
               {deleteError && <p className="delete-error" role="alert">{deleteError}</p>}
               <div className="delete-actions">
-                <button type="button" onClick={closeDelete} disabled={deleting}>Cancel</button>
+                <button autoFocus type="button" onClick={closeDelete} disabled={deleting}>Cancel</button>
                 <button className="delete-confirm" type="submit"
-                  disabled={deleting || deleteName !== deleteTarget.name || !deleteToken}>
+                  disabled={deleting}>
                   {deleting ? 'Deleting…' : 'Delete permanently'}
                 </button>
               </div>

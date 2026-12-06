@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { lstat, realpath, unlink } from 'node:fs/promises';
 import { basename, extname, isAbsolute, relative, sep } from 'node:path';
 
@@ -8,14 +7,6 @@ export class DeleteRejected extends Error {
   constructor(message: string, readonly statusCode: number = 403) {
     super(message);
   }
-}
-
-// Authentication never relies on the browser's Origin or on the confirmation dialog.
-export function matchesDeleteToken(authorization: string | undefined, secret: string): boolean {
-  if (!authorization?.startsWith('Bearer ') || authorization.length > 1024) return false;
-  const actual = createHash('sha256').update(authorization.slice(7)).digest();
-  const expected = createHash('sha256').update(secret).digest();
-  return timingSafeEqual(actual, expected);
 }
 
 export type ExpectedImage = { name: string; size: number; modifiedAt: string };

@@ -173,8 +173,6 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .delete-dialog h2{font-size:20px;letter-spacing:-.3px;margin:0 0 12px}
 .delete-dialog p{color:#c4bdc4;font-size:13px;line-height:1.6;margin:0 0 18px}
 .delete-filename{font-size:12px;overflow-wrap:anywhere;background:#13151b;border:1px solid #3b3d48;border-radius:7px;padding:12px;margin-bottom:18px}
-.delete-dialog label{display:grid;gap:8px;font-size:12px;font-weight:650;margin:14px 0}
-.delete-dialog input{width:100%;min-width:0;border:1px solid #525664;border-radius:7px;background:#12151c;color:#fff;padding:11px;font-size:13px}
 .delete-dialog .delete-error{color:#ffb0b0;margin:10px 0}
 .delete-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:24px}
 .delete-actions button{background:#343743;border:1px solid #525563;color:#f0f0f3;border-radius:7px;padding:10px 15px}

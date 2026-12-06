@@ -3,15 +3,7 @@ import { mkdtemp, mkdir, lstat, readFile, rm, stat, symlink, writeFile } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { DeleteRejected, matchesDeleteToken, permanentlyDeleteImage } from './deleteImage.js';
-
-test('delete authorization requires an exact bearer token', () => {
-  const secret = 'an-example-token-that-is-long-enough-for-testing';
-  assert.equal(matchesDeleteToken('Bearer ' + secret, secret), true);
-  assert.equal(matchesDeleteToken('Bearer wrong', secret), false);
-  assert.equal(matchesDeleteToken(secret, secret), false);
-  assert.equal(matchesDeleteToken(undefined, secret), false);
-});
+import { DeleteRejected, permanentlyDeleteImage } from './deleteImage.js';
 
 test('permanently deletes only the unchanged, confirmed image', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'imgbae-delete-'));
