@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Trash2, Workflow, X,
+  Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
 import MetadataSearch from './MetadataSearch';
@@ -13,6 +13,7 @@ type LibraryItem = {
   size: number;
   modifiedAt: string;
   hasComfyUiMetadata: boolean;
+  tags?: string[];
   width?: number | null;
   height?: number | null;
 };
@@ -41,7 +42,9 @@ type ImageDetails = {
   orientation: number | null;
   pages: number | null;
   hasComfyUiMetadata: boolean;
+  tags?: string[];
 };
+type TagCount = { name: string; count: number };
 
 // Keep in step with foldersPerSlot in the API, which pages by gallery slot.
 const foldersPerStack = 4;
@@ -136,6 +139,10 @@ export default function App() {
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const [knownTags, setKnownTags] = useState<TagCount[]>([]);
+  const [tagInput, setTagInput] = useState('');
+  const [tagError, setTagError] = useState('');
+  const [savingTags, setSavingTags] = useState(false);
   const listingKeyRef = useRef('');
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
@@ -187,6 +194,18 @@ export default function App() {
       .catch(() => { /* Default to read-only if capabilities are unavailable. */ });
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/tags', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Tags unavailable');
+        return await response.json() as { tags: TagCount[] };
+      })
+      .then(({ tags }) => { if (!controller.signal.aborted) setKnownTags(tags); })
+      .catch(() => { /* Tag suggestions are optional. */ });
+    return () => controller.abort();
+  }, [reloadVersion, selected]);
 
   useEffect(() => {
     const onHashChange = () => { setFolder(currentHashPath()); setSearch(''); setPage(0); setFilter(''); setSelected(null); };
@@ -315,6 +334,8 @@ export default function App() {
     return () => controller.abort();
   }, [folder, page, search]);
 
+  useEffect(() => { setTagInput(''); setTagError(''); }, [selected]);
+
   useEffect(() => {
     if (!selected) { setDetails(null); return; }
     const controller = new AbortController();
@@ -438,6 +459,40 @@ export default function App() {
     }
   }
 
+  async function saveTags(item: LibraryItem, tags: string[]) {
+    if (savingTags) return;
+    setSavingTags(true);
+    setTagError('');
+    try {
+      const response = await fetch('/api/tags', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: item.path, tags }),
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({})) as { error?: string; tags?: string[] };
+      if (!response.ok || !result.tags) throw new Error(result.error || 'Unable to save tags (' + response.status + ')');
+      const saved = result.tags;
+      setBrowse((current) => current && {
+        ...current, items: current.items.map((entry) => entry.path === item.path ? { ...entry, tags: saved } : entry),
+      });
+      setTagInput('');
+    } catch (cause) {
+      setTagError(cause instanceof Error ? cause.message : 'Unable to save tags');
+    } finally {
+      setSavingTags(false);
+    }
+  }
+
+  function addTags(item: LibraryItem) {
+    const added = tagInput.split(',').map((tag) => tag.trim()).filter(Boolean);
+    if (added.length) void saveTags(item, [...(item.tags ?? []), ...added]);
+  }
+
+  function searchTag(tag: string) {
+    changeSearch(new URLSearchParams({ tag }).toString());
+  }
+
   function canDelete(item: LibraryItem): boolean {
     return deleteRoots.includes('') || deleteRoots.includes(item.path.split('/')[0]);
   }
@@ -467,7 +522,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
-      if (event.target instanceof Element && event.target.closest('.metadata-viewer')) return;
+      if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor')) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         moveViewer(-1);
@@ -643,6 +698,9 @@ export default function App() {
                       {search && <div className="tile-location" title={item.path}>
                         {item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : 'Library'}
                       </div>}
+                      {item.tags && item.tags.length > 0 && <div className="tile-tags" title={item.tags.join(', ')}>
+                        <Tag size={11} aria-hidden="true" /> {item.tags.join(', ')}
+                      </div>}
                       <div className="tile-sub">
                         {item.hasComfyUiMetadata && (
                           <img className="tile-comfy-logo" src={import.meta.env.BASE_URL + 'comfyui.svg'}
@@ -709,6 +767,31 @@ export default function App() {
           <aside className="inspector">
             <div className="inspector-heading"><Info size={17} /> Image details</div>
             <div className="inspector-row"><span>Name</span><strong className="wrap-value">{selectedItem.name}</strong></div>
+            <div className="inspector-row tag-editor">
+              <span>Tags</span>
+              {selectedItem.tags && selectedItem.tags.length > 0 && <div className="tag-list">
+                {selectedItem.tags.map((tag) => (
+                  <span key={tag} className="tag-chip">
+                    <button type="button" className="tag-chip-name" title={'Search for ' + tag}
+                      onClick={() => searchTag(tag)}>{tag}</button>
+                    <button type="button" className="tag-chip-remove" aria-label={'Remove tag ' + tag}
+                      disabled={savingTags}
+                      onClick={() => void saveTags(selectedItem, selectedItem.tags!.filter((own) => own !== tag))}>
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>}
+              <form className="tag-form" onSubmit={(event) => { event.preventDefault(); addTags(selectedItem); }}>
+                <input aria-label="Add tags" placeholder="Add tag, press Enter" maxLength={200} list="known-tags"
+                  value={tagInput} onChange={(event) => setTagInput(event.target.value)} disabled={savingTags} />
+              </form>
+              <datalist id="known-tags">
+                {knownTags.filter(({ name }) => !selectedItem.tags?.includes(name))
+                  .map(({ name }) => <option key={name} value={name} />)}
+              </datalist>
+              {tagError && <p className="delete-error" role="alert">{tagError}</p>}
+            </div>
             <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
             <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
             <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>

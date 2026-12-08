@@ -23,6 +23,7 @@ export default function MetadataSearch({
   const [failed, setFailed] = useState(false);
   const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
   const [nodeFilter, setNodeFilter] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const visibleNodes = (options?.nodes ?? []).filter((node) => node.toLowerCase().includes(nodeFilter.trim().toLowerCase()));
 
   useEffect(() => {
@@ -43,11 +44,23 @@ export default function MetadataSearch({
     return () => controller.abort();
   }, [open, metadata]);
 
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    fetch('/api/tags', { signal: controller.signal })
+      .then(async (response) => response.ok ? await response.json() as { tags: { name: string }[] } : { tags: [] })
+      .then((result) => { if (!controller.signal.aborted) setTags(result.tags.map(({ name }) => name)); })
+      .catch(() => { /* Tag suggestions are optional. */ });
+    return () => controller.abort();
+  }, [open]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const criteria = new URLSearchParams();
     for (const [key, value] of new FormData(event.currentTarget)) {
-      if (typeof value === 'string' && value.trim()) criteria.set(key, value.trim());
+      if (key === 'tags' && typeof value === 'string') {
+        for (const tag of value.split(',')) if (tag.trim()) criteria.append('tag', tag.trim());
+      } else if (typeof value === 'string' && value.trim()) criteria.set(key, value.trim());
     }
     for (const node of selectedNodes) criteria.append('node', node);
     if (criteria.size) onSearch(criteria.toString());
@@ -58,18 +71,22 @@ export default function MetadataSearch({
     <details className="metadata-search" onToggle={(event) => {
       if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
     }}>
-      <summary><Search size={16} aria-hidden="true" /> {metadata ? 'Search filenames and ComfyUI metadata' : 'Search filenames'}</summary>
+      <summary><Search size={16} aria-hidden="true" /> {metadata ? 'Search filenames, tags and ComfyUI metadata' : 'Search filenames and tags'}</summary>
       <form onSubmit={submit} onReset={() => {
         setSelectedNodes([]);
         setNodeFilter('');
         onClear();
       }}>
-        <p>{metadata ? 'Search the library by filename, or search PNG metadata. Metadata filters only match PNGs. For Steps and CFG, type a value or choose a suggestion.' : 'Search the whole library by part of a filename.'}</p>
+        <p>{metadata ? 'Search the library by filename or tag, or search PNG metadata. Metadata filters only match PNGs. For Steps and CFG, type a value or choose a suggestion.' : 'Search the whole library by part of a filename or by tag.'}</p>
         {metadata && open && !options && !failed && <p role="status">Finding filter options…</p>}
         {metadata && failed && <p role="status">Could not refresh filter options. Reopen search to try again.</p>}
         {options?.incomplete && <p>Some files could not be read. Filter options may be incomplete.</p>}
         <div className="search-fields">
           <label className="search-prompt">Filename<input name="name" maxLength={255} placeholder="Part of a filename" /></label>
+          <label className="search-prompt">Tags (comma-separated; images must have all)
+            <input name="tags" list="search-tag-values" placeholder="e.g. landscape, favorite" />
+          </label>
+          <datalist id="search-tag-values">{tags.map((name) => <option key={name} value={name} />)}</datalist>
           {metadata && <>
           <label className="search-prompt">Prompt text<input name="prompt" maxLength={2048} placeholder="Positive or negative prompt" /></label>
           <label>Sampler
