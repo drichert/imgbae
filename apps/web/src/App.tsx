@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Folder, Image as ImageIcon, Images, Info, Search, Settings, Trash2, Workflow, X,
+  Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Trash2, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
 import MetadataSearch from './MetadataSearch';
@@ -48,6 +48,7 @@ const foldersPerStack = 4;
 const folderRefreshMs = 5000;
 const pageSizes = [48, 96, 192, 384]; // keep in step with pageSizes in the API
 const pageSizeKey = 'imgbae.pageSize';
+const viewerSkipKey = 'imgbae.viewerSkip';
 const notificationKey = 'imgbae.newFileNotifications';
 const sortLabels: Record<SortKey, string> = { name: 'Name', modified: 'Date modified', size: 'File size' };
 
@@ -65,6 +66,11 @@ function storedPageSize(): number {
     const saved = Number(localStorage.getItem(pageSizeKey));
     return pageSizes.includes(saved) ? saved : 96;
   } catch { return 96; }
+}
+type ViewerSkip = 'same' | 'next';
+function storedViewerSkip(): ViewerSkip {
+  try { return localStorage.getItem(viewerSkipKey) === 'next' ? 'next' : 'same'; }
+  catch { return 'same'; }
 }
 function storedNotifications(): boolean {
   try { return localStorage.getItem(notificationKey) === 'true'; }
@@ -134,6 +140,11 @@ export default function App() {
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
   const [pageSize, setPageSize] = useState(storedPageSize);
+  const [notificationsHelpOpen, setNotificationsHelpOpen] = useState(false);
+  const [skipHelpOpen, setSkipHelpOpen] = useState(false);
+  const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
+  // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
+  const pendingViewerRef = useRef<'first' | 'last' | null>(null);
   const [permission, setPermission] = useState(desktopPermission);
   const [toast, setToast] = useState<{ message: string } | null>(null);
   const [newFileNames, setNewFileNames] = useState<Set<string> | null>(null);
@@ -189,7 +200,8 @@ export default function App() {
     const listingKey = JSON.stringify([folder, page, search, sort, order, pageSize]);
     const sameListing = listingKey === listingKeyRef.current;
     listingKeyRef.current = listingKey;
-    if (!sameListing) {
+    // Stepping the viewer onto another page keeps the old page (and the open image) until the new one arrives.
+    if (!sameListing && !pendingViewerRef.current) {
       setLoading(true);
       setBrowse(null);
     }
@@ -240,10 +252,17 @@ export default function App() {
         hasListing = true;
         setBrowse(result);
         setError('');
-        if (!search) {
+        const pending = pendingViewerRef.current;
+        pendingViewerRef.current = null;
+        const pageImages = result.items.filter((item) => item.kind === 'image');
+        if (pending) {
+          const pick = pending === 'first' ? pageImages[0] : pageImages[pageImages.length - 1];
+          setSelected(pick ? pick.path : null);
+        } else if (!search) {
           setSelected((path) => path && result.items.some((item) => item.path === path && item.kind === 'image') ? path : null);
         }
       } catch (cause: unknown) {
+        if (!controller.signal.aborted) pendingViewerRef.current = null;
         if (!controller.signal.aborted && !hasListing) {
           setError(cause instanceof Error ? cause.message : 'Unable to connect to imgbae API');
         }
@@ -319,6 +338,7 @@ export default function App() {
       (_, i) => folders.slice(i * foldersPerStack, (i + 1) * foldersPerStack));
   }, [visible]);
   const images = useMemo(() => (browse?.items || []).filter((item) => item.kind === 'image'), [browse]);
+  const totalPages = browse?.totalPages ?? 1;
   const selectedIndex = images.findIndex((item) => item.path === selected);
   const selectedItem = selectedIndex >= 0 ? images[selectedIndex] : null;
   const measuredImage = details?.path === selected ? details : selectedItem;
@@ -336,6 +356,12 @@ export default function App() {
     setPageSize(size);
     setPage(0);
     try { localStorage.setItem(pageSizeKey, String(size)); }
+    catch { /* The setting still applies for this visit. */ }
+  }
+
+  function changeViewerSkip(skip: ViewerSkip) {
+    setViewerSkip(skip);
+    try { localStorage.setItem(viewerSkipKey, skip); }
     catch { /* The setting still applies for this visit. */ }
   }
 
@@ -418,8 +444,13 @@ export default function App() {
 
   function moveViewer(direction: number) {
     if (!images.length || selectedIndex < 0) return;
-    const next = (selectedIndex + direction + images.length) % images.length;
-    setSelected(images[next].path);
+    const target = selectedIndex + direction;
+    if (viewerSkip === 'next' && totalPages > 1 && (target < 0 || target >= images.length)) {
+      pendingViewerRef.current = direction > 0 ? 'first' : 'last';
+      setPage((page + direction + totalPages) % totalPages);
+      return;
+    }
+    setSelected(images[(target + images.length) % images.length].path);
   }
 
   useEffect(() => {
@@ -439,19 +470,18 @@ export default function App() {
       if (event.target instanceof Element && event.target.closest('.metadata-viewer')) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
-        if (selectedIndex >= 0 && images.length) setSelected(images[(selectedIndex - 1 + images.length) % images.length].path);
+        moveViewer(-1);
       }
       if (event.key === 'ArrowRight') {
         event.preventDefault();
-        if (selectedIndex >= 0 && images.length) setSelected(images[(selectedIndex + 1) % images.length].path);
+        moveViewer(1);
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, selectedIndex, images, deleteTarget]);
+  }, [selected, selectedIndex, images, deleteTarget, viewerSkip, page, totalPages]);
 
   const imageCount = browse?.items.filter((item) => item.kind === 'image').length || 0;
-  const totalPages = browse?.totalPages ?? 1;
   const activeRoot = folder.split('/', 1)[0];
   const folderTrail = breadcrumbs(folder);
 
@@ -509,16 +539,33 @@ export default function App() {
                     {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
                   </select>
                 </label>
+                <div className="setting-row">
+                <label>
+                  Viewer skip
+                  <select value={viewerSkip} onChange={(event) => changeViewerSkip(event.target.value as ViewerSkip)}>
+                    <option value="same">Same page (wrap)</option>
+                    <option value="next">Next page</option>
+                  </select>
+                </label>
+                <button type="button" className="help-button" aria-label="About Viewer skip" aria-expanded={skipHelpOpen}
+                  onClick={() => setSkipHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
+                </div>
+                {skipHelpOpen && <p>Where the image viewer goes after the last image (or before the first) on a page.</p>}
                 <hr />
+                <div className="setting-row">
                 <label>
                   <input type="checkbox" checked={notificationsEnabled}
                     onChange={(event) => toggleNotifications(event.target.checked)} />
                   New file notifications
                 </label>
-                <p>Show an in-app toast for new files in the open folder, or a browser notification while imgbae is inactive.</p>
+                <button type="button" className="help-button" aria-label="About New file notifications"
+                  aria-expanded={notificationsHelpOpen}
+                  onClick={() => setNotificationsHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
+                </div>
+                {notificationsHelpOpen && <p>Show an in-app toast for new files in the open folder, or a browser notification while imgbae is inactive.</p>}
                 {notificationsEnabled && permission === 'denied' &&
                   <p>To receive desktop alerts, allow notifications in your browser’s site settings.</p>}
-                {notificationsEnabled && permission === 'unavailable' &&
+                {notificationsHelpOpen && notificationsEnabled && permission === 'unavailable' &&
                   <p>Desktop alerts require a supported browser on HTTPS or localhost.</p>}
               </div>
             </details>
