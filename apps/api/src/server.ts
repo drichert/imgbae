@@ -41,7 +41,7 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = SamplerFilters & { page?: string; options?: string; presence?: string; node?: string | string[] };
+type SearchQuery = SamplerFilters & { name?: string; page?: string; options?: string; presence?: string; node?: string | string[] };
 const pageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
 const foldersPerSlot = 4;
@@ -353,11 +353,15 @@ async function main(): Promise<void> {
     const requestedNodes = Array.isArray(request.query.node) ? request.query.node :
       request.query.node === undefined ? [] : [request.query.node];
     const hasSamplerFilters = filters !== null && Object.keys(filters).length > 0;
+    const rawName = request.query.name;
+    const nameInvalid = rawName !== undefined && (typeof rawName !== 'string' || rawName.length > 255 || rawName.includes('\0'));
+    const nameFilter = typeof rawName === 'string' ? rawName.trim().toLowerCase() : '';
+    const needsMetadata = hasSamplerFilters || requestedNodes.length > 0;
     if (!presenceOnly && !optionsOnly && (
-      !filters || (!hasSamplerFilters && !requestedNodes.length) ||
+      !filters || nameInvalid || (!needsMetadata && !nameFilter) ||
       requestedNodes.some((name) => !name.trim() || name.length > 2048 || name.includes('\0'))
     )) {
-      return reply.code(400).send({ error: 'Enter prompt text or select valid metadata filters.' });
+      return reply.code(400).send({ error: 'Enter a filename, prompt text or select valid metadata filters.' });
     }
 
     const nodeOptions = new Set<string>();
@@ -388,10 +392,27 @@ async function main(): Promise<void> {
             childDirectories.push(file);
             continue;
           }
-          if (!entry.isFile() || extname(file).toLowerCase() !== '.png') continue;
+          const extension = extname(file).toLowerCase();
+          const searchByName = !presenceOnly && !optionsOnly && nameFilter !== '';
+          if (!entry.isFile()) continue;
+          if (searchByName) {
+            if (!(extension in imageMime) || !entry.name.toLowerCase().includes(nameFilter)) continue;
+            if (needsMetadata && extension !== '.png') continue;
+          } else if (extension !== '.png') continue;
           try {
             const stat = await lstat(file);
             if (!stat.isFile() || await realpath(file) !== file) continue;
+            if (searchByName && !needsMetadata) {
+              if (total >= page * pageSize && items.length < pageSize) {
+                const hasMetadata = extension === '.png' && await metadataFor(file, stat.size, stat.mtimeMs).catch(() => false);
+                items.push({ file, item: {
+                  name: entry.name, path: publicPath(root, file), kind: 'image',
+                  size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: hasMetadata,
+                } });
+              }
+              total++;
+              continue;
+            }
             if (presenceOnly) {
               if (await metadataFor(file, stat.size, stat.mtimeMs)) return { hasComfyUiMetadata: true };
               continue;

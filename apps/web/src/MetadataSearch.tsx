@@ -11,9 +11,10 @@ type SearchOptions = {
 };
 
 export default function MetadataSearch({
-  active, onSearch, onClear,
+  active, metadata, onSearch, onClear,
 }: {
   active: boolean;
+  metadata: boolean;
   onSearch: (criteria: string) => void;
   onClear: () => void;
 }) {
@@ -25,7 +26,7 @@ export default function MetadataSearch({
   const visibleNodes = (options?.nodes ?? []).filter((node) => node.toLowerCase().includes(nodeFilter.trim().toLowerCase()));
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !metadata) return;
     const controller = new AbortController();
     setFailed(false);
     fetch('/api/search?options=1', { signal: controller.signal })
@@ -40,7 +41,7 @@ export default function MetadataSearch({
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [open]);
+  }, [open, metadata]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,17 +58,19 @@ export default function MetadataSearch({
     <details className="metadata-search" onToggle={(event) => {
       if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
     }}>
-      <summary><Search size={16} aria-hidden="true" /> Search ComfyUI metadata</summary>
+      <summary><Search size={16} aria-hidden="true" /> {metadata ? 'Search filenames and ComfyUI metadata' : 'Search filenames'}</summary>
       <form onSubmit={submit} onReset={() => {
         setSelectedNodes([]);
         setNodeFilter('');
         onClear();
       }}>
-        <p>Search PNGs across the library. For Steps and CFG, type a value or choose a suggestion.</p>
-        {open && !options && !failed && <p role="status">Finding filter options…</p>}
-        {failed && <p role="status">Could not refresh filter options. Reopen search to try again.</p>}
+        <p>{metadata ? 'Search the library by filename, or search PNG metadata. Metadata filters only match PNGs. For Steps and CFG, type a value or choose a suggestion.' : 'Search the whole library by part of a filename.'}</p>
+        {metadata && open && !options && !failed && <p role="status">Finding filter options…</p>}
+        {metadata && failed && <p role="status">Could not refresh filter options. Reopen search to try again.</p>}
         {options?.incomplete && <p>Some files could not be read. Filter options may be incomplete.</p>}
         <div className="search-fields">
+          <label className="search-prompt">Filename<input name="name" maxLength={255} placeholder="Part of a filename" /></label>
+          {metadata && <>
           <label className="search-prompt">Prompt text<input name="prompt" maxLength={2048} placeholder="Positive or negative prompt" /></label>
           <label>Sampler
             <select name="sampler" disabled={!options?.samplers.length}>
@@ -89,8 +92,9 @@ export default function MetadataSearch({
           <datalist id="search-cfg-values">
             {options?.cfg?.map((value) => <option key={value} value={value} />)}
           </datalist>
+          </>}
         </div>
-        {(options?.nodes?.length || selectedNodes.length) > 0 && (
+        {metadata && (options?.nodes?.length || selectedNodes.length) > 0 && (
           <details className="search-nodes">
             <summary>Nodes{selectedNodes.length ? ' (' + selectedNodes.length + ' selected)' : ''}</summary>
             <label className="node-filter">Filter node names

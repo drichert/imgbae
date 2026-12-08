@@ -506,13 +506,12 @@ export default function App() {
             <div>
               <div className="eyebrow">YOUR COLLECTION</div>
               <h1>{search ? 'Search results' : folder ? folder.split('/').pop() : 'Image library'}</h1>
-              <p className="subtitle">{search ? 'Matching ComfyUI images across the library.' : 'Browse your images, explore folders, and view details.'}</p>
+              <p className="subtitle">{search ? 'Matching images across the library.' : 'Browse your images, explore folders, and view details.'}</p>
             </div>
           </div>
 
-          {hasLibraryComfyMetadata && (
-            <MetadataSearch active={Boolean(search)} onSearch={changeSearch} onClear={() => changeSearch('')} />
-          )}
+          <MetadataSearch active={Boolean(search)} metadata={hasLibraryComfyMetadata || Boolean(search)}
+            onSearch={changeSearch} onClear={() => changeSearch('')} />
           {browse?.incomplete && <p className="search-incomplete" role="status">Some files could not be fully searched.</p>}
 
           <div className="toolbar">
