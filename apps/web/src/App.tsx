@@ -200,7 +200,8 @@ export default function App() {
     const listingKey = JSON.stringify([folder, page, search, sort, order, pageSize]);
     const sameListing = listingKey === listingKeyRef.current;
     listingKeyRef.current = listingKey;
-    if (!sameListing) {
+    // Stepping the viewer onto another page keeps the old page (and the open image) until the new one arrives.
+    if (!sameListing && !pendingViewerRef.current) {
       setLoading(true);
       setBrowse(null);
     }
@@ -261,6 +262,7 @@ export default function App() {
           setSelected((path) => path && result.items.some((item) => item.path === path && item.kind === 'image') ? path : null);
         }
       } catch (cause: unknown) {
+        if (!controller.signal.aborted) pendingViewerRef.current = null;
         if (!controller.signal.aborted && !hasListing) {
           setError(cause instanceof Error ? cause.message : 'Unable to connect to imgbae API');
         }
