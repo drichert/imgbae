@@ -417,9 +417,23 @@ async function main(): Promise<void> {
   });
 
   const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
+  const descriptionLengths = {
+    short: { sentences: 'Use at most two sentences.', keywords: 'Use at most 8 keywords.', tokens: 256 },
+    medium: { sentences: 'Use three to five sentences in a single paragraph.', keywords: 'Use 8 to 15 keywords.', tokens: 512 },
+    long: { sentences: 'Use six to ten sentences in at most two paragraphs.', keywords: 'Use 15 to 25 keywords.', tokens: 1024 },
+  } as const;
+  const descriptionStyles = {
+    plain: 'Write plainly and factually, covering the main subject, composition, colors and style.',
+    detailed: 'Write in precise, factual prose covering the subject, setting, composition, lighting, colors, art style and any visible text.',
+    tags: 'Do not write sentences. Write only a comma-separated list of concise descriptive keywords.',
+  } as const;
+  const descriptionRules = 'Start directly with the content, without phrases like "This image shows". ' +
+    'Do not use markdown, headings, or speculation about intent, and do not repeat yourself.';
   let describing = false;
-  app.post<{ Querystring: PathQuery }>('/api/description', async (request, reply) => {
+  app.post<{ Querystring: PathQuery & { length?: string; style?: string } }>('/api/description', async (request, reply) => {
     const { file } = await imageFile(request.query.path);
+    const length = descriptionLengths[request.query.length as keyof typeof descriptionLengths] ?? descriptionLengths.short;
+    const style = descriptionStyles[request.query.style as keyof typeof descriptionStyles] ?? descriptionStyles.plain;
     if (describing) return reply.code(429).send({ error: 'Another description is running. Try again shortly.' });
     describing = true;
     const controller = new AbortController();
@@ -438,13 +452,13 @@ async function main(): Promise<void> {
           method: 'POST', redirect: 'error', signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: visionModel, stream: false,
+            model: visionModel, stream: false, think: false,
             messages: [{
               role: 'user',
-              content: 'Describe this image in two or three sentences. Focus on the visible subject, composition, colors and style.',
+              content: ['Describe this image.', style, style === descriptionStyles.tags ? length.keywords : length.sentences, descriptionRules].filter(Boolean).join(' '),
               images: [preview.toString('base64')],
             }],
-            options: { num_predict: 256 },
+            options: { num_predict: length.tokens },
           }),
         });
         if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + visionModel });
@@ -453,7 +467,7 @@ async function main(): Promise<void> {
         const message = isObject(result) ? result.message : null;
         const description = isObject(message) && typeof message.content === 'string' && message.content.trim();
         if (!description) return reply.code(502).send({ error: 'Ollama returned an empty description.' });
-        return { description, model: visionModel };
+        return { description, model: visionModel, truncated: isObject(result) && result.done_reason === 'length' };
       } catch {
         if (controller.signal.aborted) return;
         if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate a description.' });
