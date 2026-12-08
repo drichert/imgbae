@@ -547,7 +547,7 @@ export default function App() {
                 <button type="button" className="help-button" aria-label="About Viewer skip" aria-expanded={skipHelpOpen}
                   onClick={() => setSkipHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
                 </div>
-                {skipHelpOpen && <p role="tooltip" className="help-tooltip">Where the image viewer goes after the last image (or before the first) on a page.</p>}
+                {skipHelpOpen && <p>Where the image viewer goes after the last image (or before the first) on a page.</p>}
                 <hr />
                 <label>
                   <input type="checkbox" checked={notificationsEnabled}
