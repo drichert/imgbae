@@ -510,9 +510,8 @@ export default function App() {
             </div>
           </div>
 
-          {hasLibraryComfyMetadata && (
-            <MetadataSearch active={Boolean(search)} onSearch={changeSearch} onClear={() => changeSearch('')} />
-          )}
+          <MetadataSearch active={Boolean(search)} metadata={hasLibraryComfyMetadata || Boolean(search)}
+            onSearch={changeSearch} onClear={() => changeSearch('')} />
           {browse?.incomplete && <p className="search-incomplete" role="status">Some files could not be fully searched.</p>}
 
           <div className="toolbar">
