@@ -1,3 +1,4 @@
+import { Loader2, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 export default function ImageDescription({ url, options }: { url: string; options: string }) {
@@ -28,6 +29,7 @@ export default function ImageDescription({ url, options }: { url: string; option
 
   return <section className="image-description" aria-label="Image description">
     <button type="button" disabled={loading} onClick={generate}>
+      {loading ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}
       {loading ? 'Generating description…' : result ? 'Regenerate description' : 'Generate description'}
     </button>
     <div aria-live="polite">

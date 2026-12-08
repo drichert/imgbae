@@ -194,4 +194,9 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .tag-form input{width:100%;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
 
 .image-description { margin-top: 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-.image-description button { padding: 6px 10px; }
+.image-description button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:8px;font-size:13px;font-weight:600;transition:background .15s,border-color .15s}
+.image-description button:hover:not(:disabled){background:#394066;border-color:#6671b3}
+.image-description button:disabled{opacity:.6}
+.image-description button .spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.image-description button .spin{animation:none}}
