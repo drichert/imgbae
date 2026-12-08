@@ -563,7 +563,7 @@ export default function App() {
                 {notificationsHelpOpen && <p>Show an in-app toast for new files in the open folder, or a browser notification while imgbae is inactive.</p>}
                 {notificationsEnabled && permission === 'denied' &&
                   <p>To receive desktop alerts, allow notifications in your browser’s site settings.</p>}
-                {notificationsEnabled && permission === 'unavailable' &&
+                {notificationsHelpOpen && notificationsEnabled && permission === 'unavailable' &&
                   <p>Desktop alerts require a supported browser on HTTPS or localhost.</p>}
               </div>
             </details>
