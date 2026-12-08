@@ -40,7 +40,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #9ab2ee;outline-offse
 .settings summary:hover,.settings[open] summary{background:#303242;color:#eff0fa}
 .settings summary:focus-visible{outline:2px solid #9ab2ee;outline-offset:3px}
 .settings-panel{background:#1d1f26;border:1px solid #3a3d4a;border-radius:10px;box-shadow:0 8px 26px #0006;color:#eff0fa}
-.settings-panel{position:absolute;z-index:5;top:calc(100% + 8px);right:0;width:250px;padding:15px;font-size:13px}
+.settings-panel{position:absolute;z-index:5;top:calc(100% + 8px);right:0;width:min(360px,calc(100vw - 32px));padding:15px;font-size:13px}
 .settings-panel label{display:flex;align-items:center;gap:9px;cursor:pointer}
 .settings-panel input{margin:0;accent-color:#a2abf8}
 .settings-panel select{margin-left:auto;background:#12131a;color:inherit;border:1px solid #3a3d4a;border-radius:6px;padding:3px 6px}
