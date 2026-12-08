@@ -12,7 +12,7 @@ The first PR is deliberately **read-only**:
 - Move through image previews with the keyboard
 - Page through large directories
 - Show a ComfyUI metadata indicator for PNGs containing recognizable embedded prompt or workflow fields (read-only, bounded metadata reads)
-- Inspect embedded PNG text metadata (readable or raw) and search the collection by ComfyUI prompt, sampler, scheduler, steps, CFG and node types (on-demand scan)
+- Inspect embedded PNG text metadata (readable or raw) and search the collection by filename and tag
 
 Milestone 1 shipped with no delete, rename, write, upload or conversion APIs. An explicitly opt-in, single-image deletion API has since been added; see below.
 
@@ -46,7 +46,7 @@ IMGBAE_CONFIG=/absolute/path/to/imgbae.json npm run dev
 
 Restart Imgbae after editing the file. You can also set `IMGBAE_ROOTS` directly to the JSON object inside `roots`. For the folder list, `IMGBAE_ROOTS` takes precedence over `roots` in the file, followed by `IMGBAE_ROOT`.
 
-Each named folder appears on the library home. ComfyUI metadata search covers all configured folders. Names are used in folder and image paths, so bookmarks follow the name even if the underlying folder moves. Keep using `IMGBAE_ROOT` to preserve existing single-folder bookmarks.
+Each named folder appears on the library home. Library search covers all configured folders. Names are used in folder and image paths, so bookmarks follow the name even if the underlying folder moves. Keep using `IMGBAE_ROOT` to preserve existing single-folder bookmarks.
 
 Open http://localhost:5173. The config file’s optional `host` and `port` set the API listen address and default to `127.0.0.1` and `3001`. `IMGBAE_HOST` and `IMGBAE_PORT` override those fields. The Vite frontend listens on `127.0.0.1:5173` by default and proxies `/api` to the effective API address.
 
@@ -114,6 +114,6 @@ Every API request must resolve inside the selected configured library root, incl
 
 ## Tags
 
-Open an image and use **Tags** in the details panel to add tags (type and press Enter; separate several with commas) or remove them. Click a tag to search for it. Tags show on gallery tiles, and the library search has a **Tags** field: list several to find images that have all of them, optionally combined with a filename or ComfyUI metadata filters. Tags are case-insensitive, up to 40 characters, with up to 50 per image.
+Open an image and use **Tags** in the details panel to add tags (type and press Enter; separate several with commas) or remove them. Click a tag to search for it. Tags show on gallery tiles, and the library search has a **Tags** field: list several to find images that have all of them, optionally combined with a filename. Tags are case-insensitive, up to 40 characters, with up to 50 per image.
 
 Tags are saved in a single JSON file, never in the image files or library folders. By default it is `~/.local/share/imgbae/tags.json` (or under `XDG_DATA_HOME`). Set an absolute path with `tagsFile` in the config file or `IMGBAE_TAGS_FILE`. Tags are keyed by library path, so renaming or moving a file outside imgbae detaches its tags; deleting an image in imgbae removes its tags. Back the file up if the tags matter to you.
