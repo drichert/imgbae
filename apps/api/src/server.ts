@@ -1,6 +1,7 @@
 import fastify from 'fastify';
 import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
-import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots } from './config.js';
+import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
+import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import sharp from 'sharp';
 import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type SamplerFilters } from './comfyPrompt.js';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
@@ -22,6 +23,7 @@ type Item = {
   size: number;
   modifiedAt: string;
   hasComfyUiMetadata: boolean;
+  tags?: string[];
 };
 
 // ASCII fallback for old clients, with the exact UTF-8 name in filename*.
@@ -41,7 +43,8 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = SamplerFilters & { name?: string; page?: string; pageSize?: string; options?: string; presence?: string; node?: string | string[] };
+type SearchQuery = SamplerFilters & { name?: string; page?: string; pageSize?: string; options?: string; presence?: string; node?: string | string[]; tag?: string | string[] };
+type TagsBody = { path?: unknown; tags?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
 const defaultPageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
@@ -164,6 +167,8 @@ async function main(): Promise<void> {
   const legacyRoot = rootsByName.get('');
 
   const deleteRoots = resolveDeleteRoots(config, rootsByName);
+  const tagStore = new TagStore(resolveTagsFile(config));
+  await tagStore.load();
 
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {
@@ -206,6 +211,8 @@ async function main(): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ForbiddenPath) {
       void reply.code(403).send({ error: error.message });
+    } else if (error instanceof InvalidTags) {
+      void reply.code(400).send({ error: error.message });
     } else if (error instanceof DeleteRejected) {
       void reply.code(error.statusCode).send({ error: error.message });
     } else if (code === 'EACCES' || code === 'EPERM') {
@@ -296,10 +303,11 @@ async function main(): Promise<void> {
             request.log.warn({ err: cause }, 'Could not inspect image metadata');
           }
         }
+        const path = publicPath(root, file);
         return {
-          name: entry.name, path: publicPath(root, file), kind,
+          name: entry.name, path, kind,
           size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata,
-          ...(kind === 'image' ? await imageDimensions(file) : {}),
+          ...(kind === 'image' ? { tags: tagStore.get(path), ...await imageDimensions(file) } : {}),
         };
       } catch {
         // The directory may change while it is being listed.
@@ -316,6 +324,21 @@ async function main(): Promise<void> {
       } : {}),
       items: values.filter((value): value is Item => value !== null),
     };
+  });
+
+  app.get('/api/tags', async () => ({ tags: tagStore.counts() }));
+
+  app.put<{ Body: TagsBody }>('/api/tags', async (request, reply) => {
+    const body = request.body;
+    if (!body || typeof body.path !== 'string') {
+      return reply.code(400).send({ error: 'Invalid tag request.' });
+    }
+    const { root, file } = await imageFile(body.path);
+    const path = publicPath(root, file);
+    if (path !== body.path) throw new ForbiddenPath('Non-canonical image path');
+    const tags = normalizeTags(body.tags);
+    await tagStore.set(path, tags);
+    return { path, tags };
   });
 
   const searchCache = new Map<string, {
@@ -364,12 +387,21 @@ async function main(): Promise<void> {
     const nameInvalid = rawName !== undefined && (typeof rawName !== 'string' || rawName.length > 255 || rawName.includes('\0'));
     const nameFilter = typeof rawName === 'string' ? rawName.trim().toLowerCase() : '';
     const needsMetadata = hasSamplerFilters || requestedNodes.length > 0;
+    const rawTags = Array.isArray(request.query.tag) ? request.query.tag :
+      request.query.tag === undefined ? [] : [request.query.tag];
+    let requestedTags: string[] = [];
+    try {
+      requestedTags = [...new Set(rawTags.map(normalizeTag))];
+    } catch {
+      if (!presenceOnly && !optionsOnly) return reply.code(400).send({ error: 'Enter valid tags.' });
+    }
     if (!presenceOnly && !optionsOnly && (
-      !filters || nameInvalid || (!needsMetadata && !nameFilter) ||
+      !filters || nameInvalid || (!needsMetadata && !nameFilter && !requestedTags.length) ||
       requestedNodes.some((name) => !name.trim() || name.length > 2048 || name.includes('\0'))
     )) {
-      return reply.code(400).send({ error: 'Enter a filename, prompt text or select valid metadata filters.' });
+      return reply.code(400).send({ error: 'Enter a filename, tags, prompt text or select valid metadata filters.' });
     }
+    const taggedPaths = requestedTags.length ? tagStore.matching(requestedTags) : null;
 
     const nodeOptions = new Set<string>();
     const samplers = new Map<string, string>();
@@ -401,10 +433,11 @@ async function main(): Promise<void> {
             continue;
           }
           const extension = extname(file).toLowerCase();
-          const searchByName = !presenceOnly && !optionsOnly && nameFilter !== '';
+          const searchByName = !presenceOnly && !optionsOnly && (nameFilter !== '' || taggedPaths !== null);
           if (!entry.isFile()) continue;
           if (searchByName) {
             if (!(extension in imageMime) || !entry.name.toLowerCase().includes(nameFilter)) continue;
+            if (taggedPaths && !taggedPaths.has(publicPath(root, file))) continue;
             if (needsMetadata && extension !== '.png') continue;
           } else if (extension !== '.png') continue;
           try {
@@ -416,6 +449,7 @@ async function main(): Promise<void> {
                 items.push({ file, item: {
                   name: entry.name, path: publicPath(root, file), kind: 'image',
                   size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: hasMetadata,
+                  tags: tagStore.get(publicPath(root, file)),
                 } });
               }
               total++;
@@ -448,6 +482,7 @@ async function main(): Promise<void> {
               items.push({ file, item: {
                 name: entry.name, path: publicPath(root, file), kind: 'image',
                 size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: true,
+                tags: tagStore.get(publicPath(root, file)),
               } });
             }
             total++;
@@ -490,6 +525,7 @@ async function main(): Promise<void> {
     }
     return {
       path: publicPath(root, file),
+      tags: tagStore.get(publicPath(root, file)),
       name: file.split(sep).pop(),
       size: stat.size, modifiedAt: stat.mtime.toISOString(),
       width: metadata.autoOrient.width ?? null, height: metadata.autoOrient.height ?? null,
@@ -555,6 +591,7 @@ async function main(): Promise<void> {
     });
     metadataCache.clear();
     searchCache.delete(file);
+    await tagStore.remove(body.path);
     return { deleted: true, path: body.path };
   });
 

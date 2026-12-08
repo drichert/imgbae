@@ -111,3 +111,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the explicitly staged features, inclu
 ## Safety
 
 Every API request must resolve inside the selected configured library root, including after resolving symlinks. Unsupported files cannot be served through the image endpoint. Read-only behavior remains the default. The deletion endpoint requires an explicitly enabled root.
+
+## Tags
+
+Open an image and use **Tags** in the details panel to add tags (type and press Enter; separate several with commas) or remove them. Click a tag to search for it. Tags show on gallery tiles, and the library search has a **Tags** field: list several to find images that have all of them, optionally combined with a filename or ComfyUI metadata filters. Tags are case-insensitive, up to 40 characters, with up to 50 per image.
+
+Tags are saved in a single JSON file, never in the image files or library folders. By default it is `~/.local/share/imgbae/tags.json` (or under `XDG_DATA_HOME`). Set an absolute path with `tagsFile` in the config file or `IMGBAE_TAGS_FILE`. Tags are keyed by library path, so renaming or moving a file outside imgbae detaches its tags; deleting an image in imgbae removes its tags. Back the file up if the tags matter to you.

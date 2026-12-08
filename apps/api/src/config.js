@@ -1,7 +1,8 @@
 // @ts-check
 import { readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
-import { isAbsolute } from 'node:path';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 
 /** @param {string} text @param {string} source */
 export function parseJson(text, source) {
@@ -60,4 +61,18 @@ export function resolveDeleteRoots(config, roots) {
     throw new Error(source + ' must be an array of configured library root names (use "" for IMGBAE_ROOT).');
   }
   return new Set(names);
+}
+
+/** @param {Record<string, unknown>} config */
+export function resolveTagsFile(config) {
+  const envFile = process.env.IMGBAE_TAGS_FILE;
+  const file = envFile || config.tagsFile;
+  if (file === undefined) {
+    const data = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share');
+    return join(data, 'imgbae', 'tags.json');
+  }
+  if (typeof file !== 'string' || !isAbsolute(file)) {
+    throw new Error((envFile ? 'IMGBAE_TAGS_FILE' : 'Config tagsFile') + ' must be an absolute file path.');
+  }
+  return file;
 }
