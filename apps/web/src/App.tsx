@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Folder, Image as ImageIcon, Images, Info, Search, Settings, Trash2, Workflow, X,
+  Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Trash2, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
 import MetadataSearch from './MetadataSearch';
@@ -140,6 +140,7 @@ export default function App() {
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
   const [pageSize, setPageSize] = useState(storedPageSize);
+  const [skipHelpOpen, setSkipHelpOpen] = useState(false);
   const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
   // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
   const pendingViewerRef = useRef<'first' | 'last' | null>(null);
@@ -535,14 +536,18 @@ export default function App() {
                     {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
                   </select>
                 </label>
+                <div className="setting-row">
                 <label>
                   Viewer skip
                   <select value={viewerSkip} onChange={(event) => changeViewerSkip(event.target.value as ViewerSkip)}>
-                    <option value="same">Same page (wrap around)</option>
+                    <option value="same">Same page (wrap)</option>
                     <option value="next">Next page</option>
                   </select>
                 </label>
-                <p>Where the image viewer goes after the last image (or before the first) on a page.</p>
+                <button type="button" className="help-button" aria-label="About Viewer skip" aria-expanded={skipHelpOpen}
+                  onClick={() => setSkipHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
+                </div>
+                {skipHelpOpen && <p role="tooltip" className="help-tooltip">Where the image viewer goes after the last image (or before the first) on a page.</p>}
                 <hr />
                 <label>
                   <input type="checkbox" checked={notificationsEnabled}

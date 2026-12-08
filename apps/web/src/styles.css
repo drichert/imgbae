@@ -183,3 +183,8 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .delete-actions .delete-confirm{background:#8b2f3b;border-color:#ba6470;color:white}
 .delete-actions button:disabled{opacity:.4;cursor:not-allowed}
 @media(max-width:680px){.delete-dialog{padding:20px}}
+.setting-row{display:flex;align-items:center;gap:6px;margin-top:10px}
+.setting-row label{flex:1}
+.help-button{display:inline-flex;background:none;border:0;padding:2px;color:#a6a9b7;cursor:pointer}
+.help-button:hover,.help-button[aria-expanded=true]{color:#eff0fa}
+.settings-panel .help-tooltip{background:#12131a;border:1px solid #3a3d4a;border-radius:6px;padding:8px 10px}
