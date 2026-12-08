@@ -57,17 +57,18 @@ export default function MetadataSearch({
     <details className="metadata-search" onToggle={(event) => {
       if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
     }}>
-      <summary><Search size={16} aria-hidden="true" /> Search ComfyUI metadata</summary>
+      <summary><Search size={16} aria-hidden="true" /> Search filenames and ComfyUI metadata</summary>
       <form onSubmit={submit} onReset={() => {
         setSelectedNodes([]);
         setNodeFilter('');
         onClear();
       }}>
-        <p>Search PNGs across the library. For Steps and CFG, type a value or choose a suggestion.</p>
+        <p>Search the library by filename, or search PNG metadata. Metadata filters only match PNGs. For Steps and CFG, type a value or choose a suggestion.</p>
         {open && !options && !failed && <p role="status">Finding filter options…</p>}
         {failed && <p role="status">Could not refresh filter options. Reopen search to try again.</p>}
         {options?.incomplete && <p>Some files could not be read. Filter options may be incomplete.</p>}
         <div className="search-fields">
+          <label className="search-prompt">Filename<input name="name" maxLength={255} placeholder="Part of a filename" /></label>
           <label className="search-prompt">Prompt text<input name="prompt" maxLength={2048} placeholder="Positive or negative prompt" /></label>
           <label>Sampler
             <select name="sampler" disabled={!options?.samplers.length}>

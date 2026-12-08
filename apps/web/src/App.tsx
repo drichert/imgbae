@@ -506,7 +506,7 @@ export default function App() {
             <div>
               <div className="eyebrow">YOUR COLLECTION</div>
               <h1>{search ? 'Search results' : folder ? folder.split('/').pop() : 'Image library'}</h1>
-              <p className="subtitle">{search ? 'Matching ComfyUI images across the library.' : 'Browse your images, explore folders, and view details.'}</p>
+              <p className="subtitle">{search ? 'Matching images across the library.' : 'Browse your images, explore folders, and view details.'}</p>
             </div>
           </div>
 
