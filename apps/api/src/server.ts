@@ -36,13 +36,14 @@ async function imageDimensions(file: string) {
 }
 
 type SortKey = 'name' | 'modified' | 'size';
-type BrowseQuery = { path?: string; page?: string; sort?: string; order?: string; includeFileNames?: string };
+type BrowseQuery = { path?: string; page?: string; pageSize?: string; sort?: string; order?: string; includeFileNames?: string };
 const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = SamplerFilters & { name?: string; page?: string; options?: string; presence?: string; node?: string | string[] };
-const pageSize = 96;
+type SearchQuery = SamplerFilters & { name?: string; page?: string; pageSize?: string; options?: string; presence?: string; node?: string | string[] };
+const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
+const defaultPageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
 const foldersPerSlot = 4;
 
@@ -52,7 +53,12 @@ function pageNumber(raw: string | undefined): number {
 }
 
 // Pages are measured in gallery slots. Folders are listed first and share slots.
-function browsePage(page: number, folders: number, total: number) {
+function pageSizeNumber(raw: string | undefined): number {
+  const size = Number(raw);
+  return pageSizes.find((allowed) => allowed === size) ?? defaultPageSize;
+}
+
+function browsePage(page: number, pageSize: number, folders: number, total: number) {
   const folderSlots = Math.ceil(folders / foldersPerSlot);
   const slots = folderSlots + total - folders;
   const entryAt = (slot: number) => slot < folderSlots ? slot * foldersPerSlot : folders + slot - folderSlots;
@@ -223,6 +229,7 @@ async function main(): Promise<void> {
 
   app.get<{ Querystring: BrowseQuery }>('/api/browse', async (request) => {
     const page = pageNumber(request.query.page);
+    const pageSize = pageSizeNumber(request.query.pageSize);
     const sort = sortKeys.find((key) => key === request.query.sort) ?? 'name';
     const direction = request.query.order === 'desc' ? -1 : 1;
     const order = direction === -1 ? 'desc' : 'asc';
@@ -231,7 +238,7 @@ async function main(): Promise<void> {
       const items = [...roots].sort((a, b) => direction * (
         (sort === 'modified' ? a.stat.mtimeMs - b.stat.mtimeMs : 0) || compareNames(a.name, b.name)
       ));
-      const { start, end, totalPages } = browsePage(page, items.length, items.length);
+      const { start, end, totalPages } = browsePage(page, pageSize, items.length, items.length);
       return {
         path: '', page, pageSize, totalPages, total: items.length, sort, order,
         hasMore: page + 1 < totalPages,
@@ -274,7 +281,7 @@ async function main(): Promise<void> {
       );
 
     const folderCount = entries.filter(({ kind }) => kind === 'directory').length;
-    const { start, end, totalPages } = browsePage(page, folderCount, entries.length);
+    const { start, end, totalPages } = browsePage(page, pageSize, folderCount, entries.length);
     const slice = entries.slice(start, end);
     const values = await mapLimited(slice, 8, async ({ entry, kind, stat: listedStat }): Promise<Item | null> => {
       const file = join(dir, entry.name);
@@ -370,6 +377,7 @@ async function main(): Promise<void> {
     const steps = new Set<number>();
     const cfg = new Set<number>();
     const page = pageNumber(request.query.page);
+    const pageSize = pageSizeNumber(request.query.pageSize);
     const items: { item: Item; file: string }[] = [];
     const directories = roots.map((root) => ({ root, directory: root.directory })).reverse();
     let total = 0;

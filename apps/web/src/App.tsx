@@ -46,6 +46,8 @@ type ImageDetails = {
 // Keep in step with foldersPerSlot in the API, which pages by gallery slot.
 const foldersPerStack = 4;
 const folderRefreshMs = 5000;
+const pageSizes = [48, 96, 192, 384]; // keep in step with pageSizes in the API
+const pageSizeKey = 'imgbae.pageSize';
 const notificationKey = 'imgbae.newFileNotifications';
 const sortLabels: Record<SortKey, string> = { name: 'Name', modified: 'Date modified', size: 'File size' };
 
@@ -57,6 +59,12 @@ function storedSort(): { sort: SortKey; order: SortOrder } {
       order: saved.order === 'desc' ? 'desc' : 'asc',
     };
   } catch { return { sort: 'name', order: 'asc' }; }
+}
+function storedPageSize(): number {
+  try {
+    const saved = Number(localStorage.getItem(pageSizeKey));
+    return pageSizes.includes(saved) ? saved : 96;
+  } catch { return 96; }
 }
 function storedNotifications(): boolean {
   try { return localStorage.getItem(notificationKey) === 'true'; }
@@ -125,6 +133,7 @@ export default function App() {
   const listingKeyRef = useRef('');
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
+  const [pageSize, setPageSize] = useState(storedPageSize);
   const [permission, setPermission] = useState(desktopPermission);
   const [toast, setToast] = useState<{ message: string } | null>(null);
   const [newFileNames, setNewFileNames] = useState<Set<string> | null>(null);
@@ -177,7 +186,7 @@ export default function App() {
   useEffect(() => {
     const controller = new AbortController();
     // A reload of the same listing (after a deletion) keeps the grid mounted so the scroll position survives.
-    const listingKey = JSON.stringify([folder, page, search, sort, order]);
+    const listingKey = JSON.stringify([folder, page, search, sort, order, pageSize]);
     const sameListing = listingKey === listingKeyRef.current;
     listingKeyRef.current = listingKey;
     if (!sameListing) {
@@ -187,6 +196,7 @@ export default function App() {
     setError('');
     const query = search ? new URLSearchParams(search) : new URLSearchParams({ path: folder, sort, order });
     query.set('page', String(page));
+    query.set('pageSize', String(pageSize));
     if (!search) query.set('includeFileNames', '1');
     const url = (search ? '/api/search?' : '/api/browse?') + query;
     if (search || fileSnapshot.current?.folder !== folder) {
@@ -267,7 +277,7 @@ export default function App() {
       window.clearTimeout(refreshTimer);
       controller.abort();
     };
-  }, [folder, page, search, sort, order, notificationsEnabled, reloadVersion]);
+  }, [folder, page, search, sort, order, pageSize, notificationsEnabled, reloadVersion]);
 
   useEffect(() => {
     if (search) return;
@@ -320,6 +330,13 @@ export default function App() {
     setPage(0);
     setFilter('');
     setSearch(criteria);
+  }
+
+  function changePageSize(size: number) {
+    setPageSize(size);
+    setPage(0);
+    try { localStorage.setItem(pageSizeKey, String(size)); }
+    catch { /* The setting still applies for this visit. */ }
   }
 
   function toggleNotifications(enabled: boolean) {
@@ -486,6 +503,13 @@ export default function App() {
             <details className="settings">
               <summary aria-label="Settings" title="Settings"><Settings size={19} aria-hidden="true" /></summary>
               <div className="settings-panel">
+                <label>
+                  Images per page
+                  <select value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}>
+                    {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                </label>
+                <hr />
                 <label>
                   <input type="checkbox" checked={notificationsEnabled}
                     onChange={(event) => toggleNotifications(event.target.checked)} />
