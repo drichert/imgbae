@@ -122,6 +122,7 @@ export default function App() {
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
+  const listingKeyRef = useRef('');
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
   const [permission, setPermission] = useState(desktopPermission);
@@ -175,9 +176,15 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
+    // A reload of the same listing (after a deletion) keeps the grid mounted so the scroll position survives.
+    const listingKey = JSON.stringify([folder, page, search, sort, order]);
+    const sameListing = listingKey === listingKeyRef.current;
+    listingKeyRef.current = listingKey;
+    if (!sameListing) {
+      setLoading(true);
+      setBrowse(null);
+    }
     setError('');
-    setBrowse(null);
     const query = search ? new URLSearchParams(search) : new URLSearchParams({ path: folder, sort, order });
     query.set('page', String(page));
     if (!search) query.set('includeFileNames', '1');
