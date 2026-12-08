@@ -3,6 +3,7 @@ import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
   Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
+import ImageDescription from './ImageDescription';
 import MetadataViewer from './MetadataViewer';
 import LibrarySearch from './LibrarySearch';
 
@@ -786,6 +787,7 @@ export default function App() {
             {selectedItem.name.toLowerCase().endsWith('.png') && (
               <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
             )}
+            <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} />
             <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>
