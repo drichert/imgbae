@@ -158,16 +158,11 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .search-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
 .search-fields label{display:grid;gap:6px;color:#c7cad6}
 .search-fields .search-prompt{grid-column:1/-1}
-.search-fields input,.search-fields select,.search-actions button,.node-filter input,.search-nodes button{min-width:0;padding:8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit}
+.search-fields input,.search-fields select,.search-actions button{min-width:0;padding:8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit}
 .search-actions{display:flex;gap:8px;margin-top:12px}
 .search-actions button[type=submit]{background:#364561;border-color:#8298c0}
 .tile-location{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aeb9d0;font-size:11px;margin-bottom:5px}
 
-.search-nodes{margin-top:12px;border:1px solid #343842;border-radius:5px;padding:8px 10px}
-.node-filter{display:grid;gap:6px;max-width:300px;margin-top:10px}
-.node-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px 12px;max-height:190px;overflow:auto}
-.node-options label{display:flex;align-items:start;gap:6px;overflow-wrap:anywhere}
-.search-nodes button{margin-top:10px}
 
 /* Deletion is a deliberately separate, destructive workflow. */
 .delete-image-button{color:#ffadae}

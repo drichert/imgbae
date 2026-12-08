@@ -4,7 +4,7 @@ import {
   Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import MetadataViewer from './MetadataViewer';
-import MetadataSearch from './MetadataSearch';
+import LibrarySearch from './LibrarySearch';
 
 type LibraryItem = {
   name: string;
@@ -131,7 +131,6 @@ export default function App() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('');
   const [{ sort, order }, setSorting] = useState(storedSort);
-  const [hasLibraryComfyMetadata, setHasLibraryComfyMetadata] = useState(false);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
@@ -316,25 +315,6 @@ export default function App() {
       controller.abort();
     };
   }, [folder, page, search, sort, order, pageSize, notificationsEnabled, reloadVersion]);
-
-  useEffect(() => {
-    if (search) return;
-    const controller = new AbortController();
-    fetch('/api/search?presence=1', { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Could not check library metadata');
-        return await response.json() as { hasComfyUiMetadata: boolean };
-      })
-      .then(({ hasComfyUiMetadata }) => {
-        if (!controller.signal.aborted) setHasLibraryComfyMetadata(hasComfyUiMetadata);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setHasLibraryComfyMetadata(false);
-      });
-    return () => controller.abort();
-  }, [folder, page, search]);
-
-  useEffect(() => { setTagInput(''); setTagError(''); }, [selected]);
 
   useEffect(() => {
     if (!selected) { setDetails(null); return; }
@@ -636,8 +616,7 @@ export default function App() {
             </div>
           </div>
 
-          <MetadataSearch active={Boolean(search)} metadata={hasLibraryComfyMetadata || Boolean(search)}
-            onSearch={changeSearch} onClear={() => changeSearch('')} />
+          <LibrarySearch active={Boolean(search)} onSearch={changeSearch} onClear={() => changeSearch('')} />
           {browse?.incomplete && <p className="search-incomplete" role="status">Some files could not be fully searched.</p>}
 
           <div className="toolbar">

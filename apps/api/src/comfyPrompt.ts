@@ -77,12 +77,7 @@ function promptTexts(graph: Inputs, conditioning: unknown, showSource: boolean):
 }
 
 export function readComfySamplers(prompt: string, showSource = true): Sampler[] {
-  return readComfyPrompt(prompt, showSource).samplers;
-}
-
-export function readComfyPrompt(prompt: string, showSource = true) {
   const samplers: Sampler[] = [];
-  const nodeTypes = new Set<string>();
   let graph: unknown;
   try {
     graph = JSON.parse(prompt, (_key, value: unknown, context?: { source?: string }) => {
@@ -92,13 +87,12 @@ export function readComfyPrompt(prompt: string, showSource = true) {
       return value;
     });
   } catch {
-    return { samplers, nodeTypes };
+    return samplers;
   }
-  if (!isRecord(graph)) return { samplers, nodeTypes };
+  if (!isRecord(graph)) return samplers;
 
   for (const [id, node] of Object.entries(graph)) {
     if (!isNode(node)) continue;
-    if (node.class_type) nodeTypes.add(node.class_type);
     if (!['KSampler', 'KSamplerAdvanced', 'SamplerCustom', 'SamplerCustomAdvanced'].includes(node.class_type)) continue;
     const { inputs } = node;
     const guider = linkedNode(graph, inputs.guider)?.inputs;
@@ -122,42 +116,5 @@ export function readComfyPrompt(prompt: string, showSource = true) {
       }),
     });
   }
-  return { samplers, nodeTypes };
-}
-
-export function readWorkflowNodeTypes(workflow: string): string[] {
-  let graph: unknown;
-  try {
-    graph = JSON.parse(workflow);
-  } catch {
-    return [];
-  }
-  if (!isRecord(graph) || !Array.isArray(graph.nodes)) return [];
-  return graph.nodes.flatMap((node: unknown) =>
-    isRecord(node) && typeof node.type === 'string' && node.type ? [node.type] : []);
-}
-
-export type SamplerFilters = {
-  prompt?: string;
-  sampler?: string;
-  scheduler?: string;
-  steps?: string;
-  cfg?: string;
-};
-
-export function matchesComfySampler(sampler: Sampler, filters: SamplerFilters): boolean {
-  const prompt = filters.prompt?.toLowerCase();
-  if (prompt && ![...sampler.positive, ...sampler.negative].some(
-    (text) => text.toLowerCase().includes(prompt),
-  )) return false;
-
-  const matchesSetting = (key: string, filter: string | undefined, numeric = false) =>
-    filter === undefined || sampler.settings.some(({ key: settingKey, value }) =>
-      settingKey === key && (numeric ? value.trim() !== '' && Number(value) === Number(filter)
-        : value.trim().toLowerCase() === filter.toLowerCase()));
-
-  return matchesSetting('sampler_name', filters.sampler)
-    && matchesSetting('scheduler', filters.scheduler)
-    && matchesSetting('steps', filters.steps, true)
-    && matchesSetting('cfg', filters.cfg, true);
+  return samplers;
 }

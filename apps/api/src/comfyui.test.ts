@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { matchesComfySampler, readComfyPrompt, readComfySamplers, readWorkflowNodeTypes } from './comfyPrompt.js';
+import { readComfySamplers } from './comfyPrompt.js';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 
 function chunk(type: string, data: Buffer = Buffer.alloc(0)): Buffer {
@@ -139,7 +139,7 @@ test('extracts decoded PNG text without changing field order or raw values', asy
   });
 });
 
-test('matches prompt and sampler settings from the same ComfyUI pass', () => {
+test('reads prompt text and settings for each sampler pass', () => {
   const samplers = readComfySamplers(JSON.stringify({
     positive: { class_type: 'CLIPTextEncode', inputs: { text: 'Rainy forest' } },
     negative: { class_type: 'CLIPTextEncode', inputs: { text: 'Motion blur' } },
@@ -154,27 +154,11 @@ test('matches prompt and sampler settings from the same ComfyUI pass', () => {
       inputs: { positive: ['encoded', 0], sampler_name: 'heun', scheduler: 'karras', steps: 35, cfg: 7 },
     },
   }), false);
-  const matches = (filters: Parameters<typeof matchesComfySampler>[1]) =>
-    samplers.some((sampler) => matchesComfySampler(sampler, filters));
-
-  assert.equal(matches({ prompt: 'FOREST', sampler: 'EULER', scheduler: 'normal', steps: '20', cfg: '4.50' }), true);
-  assert.equal(matches({ prompt: 'blur', steps: '20' }), true);
-  assert.equal(matches({ sampler: 'heun', steps: '35' }), true);
-  assert.equal(matches({ prompt: 'forest', sampler: 'heun' }), false);
-  assert.equal(matches({ sampler: 'heun', scheduler: 'normal' }), false);
-  assert.equal(matches({ prompt: 'CaptionGenerator' }), false);
-});
-
-test('reads node types from saved prompt and editor graphs', () => {
-  const { nodeTypes, samplers } = readComfyPrompt(JSON.stringify({
-    '1': { class_type: 'LoadImage', inputs: {} },
-    '2': { class_type: 'Acme Custom Node', inputs: {} },
-    '3': { class_type: 'LoadImage', inputs: {} },
-    extra: { title: 'Other metadata' },
-  }));
-  assert.deepEqual([...nodeTypes], ['LoadImage', 'Acme Custom Node']);
-  assert.deepEqual(samplers, []);
-  assert.deepEqual(readWorkflowNodeTypes('{"nodes":[{"type":"SaveImage"},{"type":"LoadImage"},null]}'),
-    ['SaveImage', 'LoadImage']);
-  assert.deepEqual(readWorkflowNodeTypes('broken JSON'), []);
+  assert.equal(samplers.length, 2);
+  assert.deepEqual(samplers[0].positive, ['Rainy forest']);
+  assert.deepEqual(samplers[0].negative, ['Motion blur']);
+  assert.deepEqual(samplers[0].settings.find(({ key }) => key === 'cfg')?.value, '4.5');
+  assert.deepEqual(samplers[1].settings.find(({ key }) => key === 'sampler_name')?.value, 'heun');
+  // Text produced at run time is not readable, and must not leak the node name.
+  assert.equal(samplers[1].positive.some((text) => text.includes('CaptionGenerator')), false);
 });

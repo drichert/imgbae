@@ -3,7 +3,6 @@ import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import sharp from 'sharp';
-import { matchesComfySampler, readComfyPrompt, readWorkflowNodeTypes, type SamplerFilters } from './comfyPrompt.js';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
@@ -43,7 +42,7 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = SamplerFilters & { name?: string; page?: string; pageSize?: string; options?: string; presence?: string; node?: string | string[]; tag?: string | string[] };
+type SearchQuery = { name?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type TagsBody = { path?: unknown; tags?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
 const defaultPageSize = 96;
@@ -71,27 +70,6 @@ function browsePage(page: number, pageSize: number, folders: number, total: numb
     totalPages: Math.ceil(slots / pageSize),
   };
 }
-
-function searchNumber(value: string, key: 'steps' | 'cfg'): number | undefined {
-  if (!/^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) return;
-  const number = Number(value);
-  if (Number.isFinite(number) && (key === 'cfg' || Number.isSafeInteger(number))) return number;
-}
-
-function searchFilters(query: SearchQuery): SamplerFilters | null {
-  const filters: SamplerFilters = {};
-  for (const key of ['prompt', 'sampler', 'scheduler', 'steps', 'cfg'] as const) {
-    const raw = query[key];
-    if (raw === undefined) continue;
-    if (typeof raw !== 'string' || raw.length > 2048 || raw.includes('\0')) return null;
-    const value = raw.trim();
-    if (!value) continue;
-    if ((key === 'steps' || key === 'cfg') && searchNumber(value, key) === undefined) return null;
-    filters[key] = value;
-  }
-  return filters;
-}
-
 
 class ForbiddenPath extends Error {}
 
@@ -341,73 +319,25 @@ async function main(): Promise<void> {
     return { path, tags };
   });
 
-  const searchCache = new Map<string, {
-    version: string;
-    incomplete: boolean;
-    samplers: ReturnType<typeof readComfyPrompt>['samplers'];
-    nodeTypes: Set<string>;
-  }>();
-
-  async function searchSummary(file: string, size: number, modified: number, changed: number) {
-    const version = size + ':' + modified + ':' + changed;
-    const cached = searchCache.get(file);
-    if (cached?.version === version) return cached;
-    const { entries, incomplete } = await readPngTextMetadata(file, ['prompt', 'workflow']);
-    const samplers: ReturnType<typeof readComfyPrompt>['samplers'] = [];
-    const nodeTypes = new Set<string>();
-    for (const { key, value } of entries) {
-      if (key !== 'prompt') continue;
-      const prompt = readComfyPrompt(value, false);
-      for (const sampler of prompt.samplers) samplers.push(sampler);
-      for (const type of prompt.nodeTypes) nodeTypes.add(type);
-    }
-    if (!nodeTypes.size) {
-      for (const { key, value } of entries) {
-        if (key !== 'workflow') continue;
-        for (const type of readWorkflowNodeTypes(value)) nodeTypes.add(type);
-      }
-    }
-    const summary = { version, incomplete, samplers, nodeTypes };
-    searchCache.delete(file);
-    if (JSON.stringify([samplers, [...nodeTypes]]).length <= 16_384) {
-      searchCache.set(file, summary);
-      if (searchCache.size > 2048) searchCache.delete(searchCache.keys().next().value!);
-    }
-    return summary;
-  }
-
+  // Searches walk the folders and look only at names and the tag file; image contents are never read.
   app.get<{ Querystring: SearchQuery }>('/api/search', async (request, reply) => {
-    const filters = searchFilters(request.query);
-    const optionsOnly = request.query.options === '1';
-    const presenceOnly = request.query.presence === '1';
-    const requestedNodes = Array.isArray(request.query.node) ? request.query.node :
-      request.query.node === undefined ? [] : [request.query.node];
-    const hasSamplerFilters = filters !== null && Object.keys(filters).length > 0;
     const rawName = request.query.name;
     const nameInvalid = rawName !== undefined && (typeof rawName !== 'string' || rawName.length > 255 || rawName.includes('\0'));
     const nameFilter = typeof rawName === 'string' ? rawName.trim().toLowerCase() : '';
-    const needsMetadata = hasSamplerFilters || requestedNodes.length > 0;
     const rawTags = Array.isArray(request.query.tag) ? request.query.tag :
       request.query.tag === undefined ? [] : [request.query.tag];
     let requestedTags: string[] = [];
+    let tagsInvalid = false;
     try {
       requestedTags = [...new Set(rawTags.map(normalizeTag))];
     } catch {
-      if (!presenceOnly && !optionsOnly) return reply.code(400).send({ error: 'Enter valid tags.' });
+      tagsInvalid = true;
     }
-    if (!presenceOnly && !optionsOnly && (
-      !filters || nameInvalid || (!needsMetadata && !nameFilter && !requestedTags.length) ||
-      requestedNodes.some((name) => !name.trim() || name.length > 2048 || name.includes('\0'))
-    )) {
-      return reply.code(400).send({ error: 'Enter a filename, tags, prompt text or select valid metadata filters.' });
+    if (nameInvalid || tagsInvalid || (!nameFilter && !requestedTags.length)) {
+      return reply.code(400).send({ error: 'Enter a filename or valid tags.' });
     }
     const taggedPaths = requestedTags.length ? tagStore.matching(requestedTags) : null;
 
-    const nodeOptions = new Set<string>();
-    const samplers = new Map<string, string>();
-    const schedulers = new Map<string, string>();
-    const steps = new Set<number>();
-    const cfg = new Set<number>();
     const page = pageNumber(request.query.page);
     const pageSize = pageSizeNumber(request.query.pageSize);
     const items: { item: Item; file: string }[] = [];
@@ -420,10 +350,8 @@ async function main(): Promise<void> {
       try {
         if (await realpath(directory) !== directory) continue;
         const entries = await readdir(directory, { withFileTypes: true });
-        if (!presenceOnly) {
-          entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) ||
-            (a.name < b.name ? -1 : Number(a.name > b.name)));
-        }
+        entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }) ||
+          (a.name < b.name ? -1 : Number(a.name > b.name)));
         const childDirectories: string[] = [];
         for (const entry of entries) {
           if (reply.raw.destroyed) break;
@@ -432,57 +360,20 @@ async function main(): Promise<void> {
             childDirectories.push(file);
             continue;
           }
-          const extension = extname(file).toLowerCase();
-          const searchByName = !presenceOnly && !optionsOnly && (nameFilter !== '' || taggedPaths !== null);
-          if (!entry.isFile()) continue;
-          if (searchByName) {
-            if (!(extension in imageMime) || !entry.name.toLowerCase().includes(nameFilter)) continue;
-            if (taggedPaths && !taggedPaths.has(publicPath(root, file))) continue;
-            if (needsMetadata && extension !== '.png') continue;
-          } else if (extension !== '.png') continue;
+          if (!entry.isFile() || !(extname(file).toLowerCase() in imageMime)) continue;
+          if (!entry.name.toLowerCase().includes(nameFilter)) continue;
+          const path = publicPath(root, file);
+          if (taggedPaths && !taggedPaths.has(path)) continue;
           try {
             const stat = await lstat(file);
             if (!stat.isFile() || await realpath(file) !== file) continue;
-            if (searchByName && !needsMetadata) {
-              if (total >= page * pageSize && items.length < pageSize) {
-                const hasMetadata = extension === '.png' && await metadataFor(file, stat.size, stat.mtimeMs).catch(() => false);
-                items.push({ file, item: {
-                  name: entry.name, path: publicPath(root, file), kind: 'image',
-                  size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: hasMetadata,
-                  tags: tagStore.get(publicPath(root, file)),
-                } });
-              }
-              total++;
-              continue;
-            }
-            if (presenceOnly) {
-              if (await metadataFor(file, stat.size, stat.mtimeMs)) return { hasComfyUiMetadata: true };
-              continue;
-            }
-            const summary = await searchSummary(file, stat.size, stat.mtimeMs, stat.ctimeMs);
-            incomplete ||= summary.incomplete;
-            if (optionsOnly) {
-              for (const type of summary.nodeTypes) nodeOptions.add(type);
-              for (const { settings } of summary.samplers) {
-                for (const { key, value } of settings) {
-                  const names = key === 'sampler_name' ? samplers : key === 'scheduler' ? schedulers : undefined;
-                  const name = value.trim();
-                  if (names && name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
-                  if (key === 'steps' || key === 'cfg') {
-                    const number = searchNumber(name, key);
-                    if (number !== undefined) (key === 'steps' ? steps : cfg).add(number);
-                  }
-                }
-              }
-              continue;
-            }
-            if (!requestedNodes.every((type) => summary.nodeTypes.has(type))) continue;
-            if (hasSamplerFilters && !summary.samplers.some((sampler) => matchesComfySampler(sampler, filters))) continue;
             if (total >= page * pageSize && items.length < pageSize) {
+              const hasMetadata = extname(file).toLowerCase() === '.png' &&
+                await metadataFor(file, stat.size, stat.mtimeMs).catch(() => false);
               items.push({ file, item: {
-                name: entry.name, path: publicPath(root, file), kind: 'image',
-                size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: true,
-                tags: tagStore.get(publicPath(root, file)),
+                name: entry.name, path, kind: 'image',
+                size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: hasMetadata,
+                tags: tagStore.get(path),
               } });
             }
             total++;
@@ -497,16 +388,6 @@ async function main(): Promise<void> {
       }
     }
 
-    if (presenceOnly) return { hasComfyUiMetadata: false };
-    if (optionsOnly) {
-      const sortNames = (names: Map<string, string>) => [...names.values()].sort((a, b) => a.localeCompare(b));
-      const sortNumbers = (numbers: Set<number>) => [...numbers].sort((a, b) => a - b);
-      return {
-        samplers: sortNames(samplers), schedulers: sortNames(schedulers),
-        steps: sortNumbers(steps), cfg: sortNumbers(cfg),
-        nodes: [...nodeOptions].sort((a, b) => a.localeCompare(b)), incomplete,
-      };
-    }
     const results = await mapLimited(items, 8, async ({ item, file }) => ({
       ...item,
       ...await imageDimensions(file),
@@ -590,7 +471,6 @@ async function main(): Promise<void> {
       name: body.confirmName, size: body.size, modifiedAt: body.modifiedAt,
     });
     metadataCache.clear();
-    searchCache.delete(file);
     await tagStore.remove(body.path);
     return { deleted: true, path: body.path };
   });
