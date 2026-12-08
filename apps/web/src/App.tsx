@@ -140,6 +140,7 @@ export default function App() {
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
   const [pageSize, setPageSize] = useState(storedPageSize);
+  const [notificationsHelpOpen, setNotificationsHelpOpen] = useState(false);
   const [skipHelpOpen, setSkipHelpOpen] = useState(false);
   const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
   // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
@@ -549,12 +550,17 @@ export default function App() {
                 </div>
                 {skipHelpOpen && <p>Where the image viewer goes after the last image (or before the first) on a page.</p>}
                 <hr />
+                <div className="setting-row">
                 <label>
                   <input type="checkbox" checked={notificationsEnabled}
                     onChange={(event) => toggleNotifications(event.target.checked)} />
                   New file notifications
                 </label>
-                <p>Show an in-app toast for new files in the open folder, or a browser notification while imgbae is inactive.</p>
+                <button type="button" className="help-button" aria-label="About New file notifications"
+                  aria-expanded={notificationsHelpOpen}
+                  onClick={() => setNotificationsHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
+                </div>
+                {notificationsHelpOpen && <p>Show an in-app toast for new files in the open folder, or a browser notification while imgbae is inactive.</p>}
                 {notificationsEnabled && permission === 'denied' &&
                   <p>To receive desktop alerts, allow notifications in your browser’s site settings.</p>}
                 {notificationsEnabled && permission === 'unavailable' &&
