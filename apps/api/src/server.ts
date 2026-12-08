@@ -418,15 +418,17 @@ async function main(): Promise<void> {
 
   const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
   const descriptionLengths = {
-    short: { sentences: 'one or two sentences', tokens: 256 },
-    medium: { sentences: 'a short paragraph of three to five sentences', tokens: 512 },
-    long: { sentences: 'a detailed description of two or three paragraphs', tokens: 1024 },
+    short: { sentences: 'Use at most two sentences.', keywords: 'Use at most 8 keywords.', tokens: 256 },
+    medium: { sentences: 'Use three to five sentences in a single paragraph.', keywords: 'Use 8 to 15 keywords.', tokens: 512 },
+    long: { sentences: 'Use six to ten sentences in at most two paragraphs.', keywords: 'Use 15 to 25 keywords.', tokens: 1024 },
   } as const;
   const descriptionStyles = {
-    plain: 'Focus on the visible subject, composition, colors and style.',
-    detailed: 'Cover the subject, setting, composition, lighting, colors, art style and any visible text.',
-    tags: 'Write it as a comma-separated list of concise descriptive keywords instead of full sentences.',
+    plain: 'Write plainly and factually, covering the main subject, composition, colors and style.',
+    detailed: 'Write in precise, factual prose covering the subject, setting, composition, lighting, colors, art style and any visible text.',
+    tags: 'Do not write sentences. Write only a comma-separated list of concise descriptive keywords.',
   } as const;
+  const descriptionRules = 'Start directly with the content, without phrases like "This image shows". ' +
+    'Do not use markdown, headings, or speculation about intent, and do not repeat yourself.';
   let describing = false;
   app.post<{ Querystring: PathQuery & { length?: string; style?: string } }>('/api/description', async (request, reply) => {
     const { file } = await imageFile(request.query.path);
@@ -453,7 +455,7 @@ async function main(): Promise<void> {
             model: visionModel, stream: false, think: false,
             messages: [{
               role: 'user',
-              content: 'Describe this image in ' + length.sentences + '. ' + style + ' Finish with a complete sentence.',
+              content: ['Describe this image.', style, style === descriptionStyles.tags ? length.keywords : length.sentences, descriptionRules].filter(Boolean).join(' '),
               images: [preview.toString('base64')],
             }],
             options: { num_predict: length.tokens },
