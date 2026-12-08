@@ -395,6 +395,10 @@ export default function App() {
     }
   }
 
+  function canDelete(item: LibraryItem): boolean {
+    return deleteRoots.includes('') || deleteRoots.includes(item.path.split('/')[0]);
+  }
+
   function moveViewer(direction: number) {
     if (!images.length || selectedIndex < 0) return;
     const next = (selectedIndex + direction + images.length) % images.length;
@@ -402,12 +406,18 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!deleteTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deleting) closeDelete();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [deleteTarget, deleting]);
+
+  useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (deleteTarget) {
-        if (event.key === 'Escape' && !deleting) closeDelete();
-        return;
-      }
+      if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer')) return;
       if (event.key === 'ArrowLeft') {
@@ -421,7 +431,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, selectedIndex, images, deleteTarget, deleting]);
+  }, [selected, selectedIndex, images, deleteTarget]);
 
   const imageCount = browse?.items.filter((item) => item.kind === 'image').length || 0;
   const totalPages = browse?.totalPages ?? 1;
@@ -574,8 +584,14 @@ export default function App() {
                       </div>
                     </div>
                   </button>
-                  {item.kind === 'image' && <a className="tile-download" href={downloadUrl(item)} download={item.name}
-                    aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>}
+                  {item.kind === 'image' && <div className="tile-actions">
+                    <a className="tile-action" href={downloadUrl(item)} download={item.name}
+                      aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>
+                    {canDelete(item) && (
+                      <button className="tile-action tile-delete" aria-label={'Permanently delete ' + item.name}
+                        title="Permanently delete image" onClick={() => openDelete(item)}><Trash2 size={15} /></button>
+                    )}
+                  </div>}
                 </div>
               );
             })}
@@ -604,7 +620,7 @@ export default function App() {
           <div className="viewer-actions">
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
               aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
-            {(deleteRoots.includes('') || deleteRoots.includes(selectedItem.path.split('/')[0])) && (
+            {canDelete(selectedItem) && (
               <button className="icon-button delete-image-button"
                 aria-label={'Permanently delete ' + selectedItem.name}
                 title="Permanently delete image" onClick={() => openDelete(selectedItem)}>
