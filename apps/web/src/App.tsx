@@ -54,6 +54,7 @@ const pageSizes = [48, 96, 192, 384]; // keep in step with pageSizes in the API
 const pageSizeKey = 'imgbae.pageSize';
 const viewerSkipKey = 'imgbae.viewerSkip';
 const descriptionLengthKey = 'imgbae.descriptionLength';
+const descriptionEnabledKey = 'imgbae.descriptionEnabled';
 const descriptionStyleKey = 'imgbae.descriptionStyle';
 const descriptionLengths = ['short', 'medium', 'long'] as const;
 const descriptionStyles = ['plain', 'detailed', 'tags'] as const;
@@ -87,6 +88,10 @@ type ViewerSkip = 'same' | 'next';
 function storedViewerSkip(): ViewerSkip {
   try { return localStorage.getItem(viewerSkipKey) === 'next' ? 'next' : 'same'; }
   catch { return 'same'; }
+}
+function storedDescriptionEnabled(): boolean {
+  try { return localStorage.getItem(descriptionEnabledKey) !== 'false'; }
+  catch { return true; }
 }
 function storedNotifications(): boolean {
   try { return localStorage.getItem(notificationKey) === 'true'; }
@@ -162,6 +167,7 @@ export default function App() {
   const [notificationsHelpOpen, setNotificationsHelpOpen] = useState(false);
   const [skipHelpOpen, setSkipHelpOpen] = useState(false);
   const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
+  const [descriptionEnabled, setDescriptionEnabled] = useState(storedDescriptionEnabled);
   const [descriptionLength, setDescriptionLength] = useState(() => storedChoice(descriptionLengthKey, descriptionLengths));
   const [descriptionStyle, setDescriptionStyle] = useState(() => storedChoice(descriptionStyleKey, descriptionStyles));
   // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
@@ -393,6 +399,12 @@ export default function App() {
     catch { /* The setting still applies for this visit. */ }
   }
 
+  function toggleDescriptionEnabled(enabled: boolean) {
+    setDescriptionEnabled(enabled);
+    try { localStorage.setItem(descriptionEnabledKey, String(enabled)); }
+    catch { /* The setting still applies for this visit. */ }
+  }
+
   function toggleNotifications(enabled: boolean) {
     if (!enabled) setToast(null);
     setNotificationsEnabled(enabled);
@@ -615,8 +627,13 @@ export default function App() {
                 {skipHelpOpen && <p>Where the image viewer goes after the last image (or before the first) on a page.</p>}
                 <hr />
                 <label>
+                  <input type="checkbox" checked={descriptionEnabled}
+                    onChange={(event) => toggleDescriptionEnabled(event.target.checked)} />
+                  Image description generator
+                </label>
+                <label>
                   Description length
-                  <select value={descriptionLength} onChange={(event) => changeDescriptionLength(event.target.value as DescriptionLength)}>
+                  <select value={descriptionLength} disabled={!descriptionEnabled} onChange={(event) => changeDescriptionLength(event.target.value as DescriptionLength)}>
                     <option value="short">Short (1–2 sentences)</option>
                     <option value="medium">Medium (paragraph)</option>
                     <option value="long">Long (detailed)</option>
@@ -624,7 +641,7 @@ export default function App() {
                 </label>
                 <label>
                   Description style
-                  <select value={descriptionStyle} onChange={(event) => changeDescriptionStyle(event.target.value as DescriptionStyle)}>
+                  <select value={descriptionStyle} disabled={!descriptionEnabled} onChange={(event) => changeDescriptionStyle(event.target.value as DescriptionStyle)}>
                     <option value="plain">Plain</option>
                     <option value="detailed">Detailed (lighting, text, art style)</option>
                     <option value="tags">Keywords</option>
@@ -830,8 +847,8 @@ export default function App() {
             {selectedItem.name.toLowerCase().endsWith('.png') && (
               <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
             )}
-            <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)}
-              options={'&length=' + descriptionLength + '&style=' + descriptionStyle} />
+            {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)}
+              options={'&length=' + descriptionLength + '&style=' + descriptionStyle} />}
             <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>
