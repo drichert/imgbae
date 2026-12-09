@@ -4,6 +4,7 @@ import {
   Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
+import ImageNotes from './ImageNotes';
 import ImageUpscale from './ImageUpscale';
 import MetadataViewer from './MetadataViewer';
 import LibrarySearch from './LibrarySearch';
@@ -45,6 +46,7 @@ type ImageDetails = {
   pages: number | null;
   hasComfyUiMetadata: boolean;
   tags?: string[];
+  note?: string;
 };
 type TagCount = { name: string; count: number };
 
@@ -561,7 +563,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
-      if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor')) return;
+      if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor, .note-editor')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const key = gridKeys[event.key] ?? event.key;
       if (key === 'ArrowLeft' || key === 'ArrowRight') {
@@ -890,6 +892,7 @@ export default function App() {
               </datalist>
               {tagError && <p className="delete-error" role="alert">{tagError}</p>}
             </div>
+            {details?.path === selectedItem.path && <ImageNotes key={selectedItem.path} path={selectedItem.path} note={details.note ?? ''} />}
             <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
             <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
             <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>

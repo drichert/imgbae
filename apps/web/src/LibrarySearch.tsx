@@ -37,14 +37,15 @@ export default function LibrarySearch({
     <details className="metadata-search" onToggle={(event) => {
       if (event.target === event.currentTarget) setOpen(event.currentTarget.open);
     }}>
-      <summary><Search size={16} aria-hidden="true" /> Search filenames and tags</summary>
+      <summary><Search size={16} aria-hidden="true" /> Search filenames, tags and notes</summary>
       <form onSubmit={submit} onReset={onClear}>
-        <p>Search the whole library by part of a filename or by tag.</p>
+        <p>Search the whole library by part of a filename, by tag, or by text in a note.</p>
         <div className="search-fields">
           <label className="search-prompt">Filename<input name="name" maxLength={255} placeholder="Part of a filename" /></label>
           <label className="search-prompt">Tags (comma-separated; images must have all)
             <input name="tags" list="search-tag-values" placeholder="e.g. landscape, favorite" />
           </label>
+          <label className="search-prompt">Note text<input name="note" maxLength={255} placeholder="Text inside a note" /></label>
           <datalist id="search-tag-values">{tags.map((name) => <option key={name} value={name} />)}</datalist>
         </div>
         <div className="search-actions">

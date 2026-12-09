@@ -209,3 +209,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .image-upscale button:disabled{opacity:.6}
 .image-upscale button .spin{animation:spin 1s linear infinite}
 @media (prefers-reduced-motion:reduce){.image-upscale button .spin{animation:none}}
+
+.note-editor{display:flex;flex-direction:column;gap:6px}
+.note-editor textarea{width:100%;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px;resize:vertical}
+.note-editor button{align-self:flex-start;padding:5px 10px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:6px;font-size:12px;cursor:pointer}

@@ -124,6 +124,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the explicitly staged features, inclu
 
 Every API request must resolve inside the selected configured library root, including after resolving symlinks. Unsupported files cannot be served through the image endpoint. Read-only behavior remains the default. The deletion endpoint requires an explicitly enabled root.
 
+## Notes
+
+Use **Notes** in the details panel to attach free text to an image (up to 5000 characters). The note saves when you click away from the box or press **Save note**; clear the box to remove it. The library search has a **Note text** field that finds images whose note contains the text (ignoring case), optionally combined with a filename and tags.
+
+Notes are saved in `notes.json` beside the tags file, never in the image files. Like tags, they are keyed by library path, so renaming or moving a file outside imgbae detaches its note; deleting an image in imgbae removes its note.
+
 ## Tags
 
 Open an image and use **Tags** in the details panel to add tags (type and press Enter; separate several with commas) or remove them. Click a tag to search for it. Tags show on gallery tiles, and the library search has a **Tags** field: list several to find images that have all of them, optionally combined with a filename. Tags are case-insensitive, up to 40 characters, with up to 50 per image.
