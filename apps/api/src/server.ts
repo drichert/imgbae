@@ -507,7 +507,7 @@ async function main(): Promise<void> {
     try {
       const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal);
       const path = publicPath(root, join(dirname(file), result.name));
-      await tagStore.set(path, ['upscaled']);
+      await tagStore.set(path, ['upscale']);
       return { ...result, path };
     } catch (cause) {
       if (cause instanceof UpscaleRejected) throw cause;

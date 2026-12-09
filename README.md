@@ -74,7 +74,7 @@ Open an image and click **Generate description** in the inspector. The API sends
 
 Install [Real-ESRGAN ncnn Vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) and set `IMGBAE_REALESRGAN` (or `realesrgan` in the config file) to the absolute path of the `realesrgan-ncnn-vulkan` executable. Upscaling is off until this is set. Every `.param`/`.bin` pair in the `models` folder next to the executable becomes a choice, so extra models such as 4x-UltraSharp can be dropped in.
 
-Open an image, choose a model under **Upscale 4× with model** in the inspector, and click **Create upscaled copy**. The result is a new PNG beside the original named `<name>-<model>-4x.png`; an existing file is never overwritten and the original is untouched. The new image is tagged `upscaled`. One upscale runs at a time, and closing the request cancels it. Because this writes into the library folder, enable it only where that is acceptable.
+Open an image, choose a model under **Upscale 4× with model** in the inspector, and click **Create upscaled copy**. The result is a new PNG beside the original named `<name>-<model>-4x.png`; an existing file is never overwritten and the original is untouched. The new image is tagged `upscale`. One upscale runs at a time, and closing the request cancels it. Because this writes into the library folder, enable it only where that is acceptable.
 
 Optional API environment variables: `IMGBAE_PORT=3001`, `IMGBAE_HOST=127.0.0.1`. Prefer keeping the API on loopback and using the web proxy for trusted-LAN access. Do **not** expose the unauthenticated API or development server to the internet or an untrusted LAN. Authentication and production deployment are separate milestones. Prefer an SSH tunnel for remote access outside your home LAN.
 
