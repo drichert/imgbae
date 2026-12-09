@@ -4,6 +4,7 @@ import {
   Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
+import ImageUpscale from './ImageUpscale';
 import MetadataViewer from './MetadataViewer';
 import LibrarySearch from './LibrarySearch';
 
@@ -168,6 +169,7 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
+  const [upscale, setUpscale] = useState<{ scale: number; models: string[] }>({ scale: 4, models: [] });
   const [deleteTarget, setDeleteTarget] = useState<LibraryItem | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -189,7 +191,7 @@ export default function App() {
   // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
   const pendingViewerRef = useRef<'first' | 'last' | null>(null);
   const [permission, setPermission] = useState(desktopPermission);
-  const [toast, setToast] = useState<{ message: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; path?: string } | null>(null);
   const [newFileNames, setNewFileNames] = useState<Set<string> | null>(null);
   const fileSnapshot = useRef<{ folder: string; names: Set<string> } | null>(null);
 
@@ -222,10 +224,12 @@ export default function App() {
     fetch('/api/capabilities', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Capabilities unavailable');
-        return await response.json() as { deleteRoots: string[] };
+        return await response.json() as { deleteRoots: string[]; upscale?: { scale: number; models: string[] } };
       })
-      .then(({ deleteRoots }) => {
-        if (!controller.signal.aborted && Array.isArray(deleteRoots)) setDeleteRoots(deleteRoots);
+      .then(({ deleteRoots, upscale }) => {
+        if (controller.signal.aborted) return;
+        if (Array.isArray(deleteRoots)) setDeleteRoots(deleteRoots);
+        if (upscale && Array.isArray(upscale.models)) setUpscale(upscale);
       })
       .catch(() => { /* Default to read-only if capabilities are unavailable. */ });
     return () => controller.abort();
@@ -290,7 +294,7 @@ export default function App() {
           if (notificationsEnabled && added.length) {
             const message = added.length === 1 ? 'New file: ' + added[0] : added.length + ' new files';
             if (!document.hidden && document.hasFocus()) {
-              setToast({ message });
+              setToast({ message, path: added.length === 1 ? [folder, added[0]].filter(Boolean).join('/') : undefined });
             } else if (desktopPermission() === 'granted') {
               try {
                 new window.Notification('imgbae', { body: message, tag: 'imgbae-new-files' });
@@ -825,7 +829,9 @@ export default function App() {
         </div>
       </main>
       <div className="file-toast" role="status">
-        {toast && <div>{toast.message}</div>}
+        {toast && <div>{toast.path
+          ? <a href="#" onClick={(event) => { event.preventDefault(); setSelected(toast.path!); setToast(null); }}>{toast.message}</a>
+          : toast.message}</div>}
       </div>
 
 
@@ -901,6 +907,8 @@ export default function App() {
             )}
             {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)}
               options={'&length=' + descriptionLength + '&style=' + descriptionStyle} />}
+            {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
+              models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
             <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>

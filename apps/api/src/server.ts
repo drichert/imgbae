@@ -4,9 +4,10 @@ import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolv
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
+import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
-import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const imageMime: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -145,6 +146,10 @@ async function main(): Promise<void> {
   const legacyRoot = rootsByName.get('');
 
   const deleteRoots = resolveDeleteRoots(config, rootsByName);
+  const upscaleBinary = process.env.IMGBAE_REALESRGAN?.trim() || config.realesrgan;
+  if (upscaleBinary !== undefined && (typeof upscaleBinary !== 'string' || !isAbsolute(upscaleBinary))) {
+    throw new Error('IMGBAE_REALESRGAN and the config realesrgan property must be an absolute path to realesrgan-ncnn-vulkan.');
+  }
   const tagStore = new TagStore(resolveTagsFile(config));
   await tagStore.load();
 
@@ -191,6 +196,8 @@ async function main(): Promise<void> {
       void reply.code(403).send({ error: error.message });
     } else if (error instanceof InvalidTags) {
       void reply.code(400).send({ error: error.message });
+    } else if (error instanceof UpscaleRejected) {
+      void reply.code(error.statusCode).send({ error: error.message });
     } else if (error instanceof DeleteRejected) {
       void reply.code(error.statusCode).send({ error: error.message });
     } else if (code === 'EACCES' || code === 'EPERM') {
@@ -204,7 +211,15 @@ async function main(): Promise<void> {
   });
 
   app.get('/api/health', async () => ({ ok: true }));
-  app.get('/api/capabilities', async () => ({ deleteRoots: [...deleteRoots] }));
+  app.get('/api/capabilities', async (request) => ({
+    deleteRoots: [...deleteRoots],
+    upscale: upscaleBinary
+      ? { scale: upscaleScale, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not list upscale models');
+        return [];
+      }) }
+      : { scale: upscaleScale, models: [] },
+  }));
 
   app.get('/api/roots', async () => ({
     roots: roots.filter(({ name }) => name)
@@ -476,6 +491,32 @@ async function main(): Promise<void> {
     } finally {
       reply.raw.off('close', cancel);
       describing = false;
+    }
+  });
+
+  let upscaling = false;
+  app.post<{ Querystring: PathQuery & { model?: string } }>('/api/upscale', async (request, reply) => {
+    if (!upscaleBinary) return reply.code(403).send({ error: 'Upscaling is not configured on this server.' });
+    const { root, file } = await imageFile(request.query.path);
+    if (typeof request.query.model !== 'string') return reply.code(400).send({ error: 'Choose an upscale model.' });
+    if (upscaling) return reply.code(429).send({ error: 'Another upscale is running. Try again shortly.' });
+    upscaling = true;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    reply.raw.once('close', cancel);
+    try {
+      const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal);
+      const path = publicPath(root, join(dirname(file), result.name));
+      await tagStore.set(path, ['upscale']);
+      return { ...result, path };
+    } catch (cause) {
+      if (cause instanceof UpscaleRejected) throw cause;
+      if (controller.signal.aborted) return;
+      request.log.error(cause);
+      return reply.code(502).send({ error: 'Upscaling failed. Check the API log.' });
+    } finally {
+      reply.raw.off('close', cancel);
+      upscaling = false;
     }
   });
 
