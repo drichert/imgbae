@@ -541,6 +541,12 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
+      if ((event.key === 'v' || event.key === 'V') && !event.ctrlKey && !event.metaKey && !event.altKey
+        && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
+        event.preventDefault();
+        setSelected(null);
+        return;
+      }
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor')) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
