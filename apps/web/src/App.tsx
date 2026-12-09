@@ -4,6 +4,7 @@ import {
   Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
+import ImageRelations from './ImageRelations';
 import ImageUpscale from './ImageUpscale';
 import MetadataViewer from './MetadataViewer';
 import LibrarySearch from './LibrarySearch';
@@ -45,6 +46,8 @@ type ImageDetails = {
   pages: number | null;
   hasComfyUiMetadata: boolean;
   tags?: string[];
+  parent?: string | null;
+  children?: string[];
 };
 type TagCount = { name: string; count: number };
 
@@ -369,7 +372,7 @@ export default function App() {
       .then(setDetails)
       .catch(() => { /* Image stays viewable even if metadata cannot be loaded. */ });
     return () => controller.abort();
-  }, [selected]);
+  }, [selected, reloadVersion]);
 
   const visible = useMemo(() => {
     return (browse?.items || []).filter((item) => item.name.toLowerCase().includes(filter.toLowerCase()));
@@ -890,6 +893,9 @@ export default function App() {
               </datalist>
               {tagError && <p className="delete-error" role="alert">{tagError}</p>}
             </div>
+            {details?.path === selectedItem.path && <ImageRelations key={selectedItem.path} path={selectedItem.path}
+              parent={details.parent ?? null} children={details.children ?? []} choices={images}
+              onOpen={setSelected} onChange={() => setReloadVersion((version) => version + 1)} />}
             <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
             <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
             <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>
