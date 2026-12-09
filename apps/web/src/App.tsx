@@ -385,7 +385,9 @@ export default function App() {
   const images = useMemo(() => (browse?.items || []).filter((item) => item.kind === 'image'), [browse]);
   const totalPages = browse?.totalPages ?? 1;
   const selectedIndex = images.findIndex((item) => item.path === selected);
-  const selectedItem = selectedIndex >= 0 ? images[selectedIndex] : null;
+  // An image reached through a relationship may live on another page or in another folder.
+  const selectedItem: LibraryItem | null = selectedIndex >= 0 ? images[selectedIndex]
+    : details && details.path === selected ? { ...details, kind: 'image', modifiedAt: details.modifiedAt } : null;
   const measuredImage = details?.path === selected ? details : selectedItem;
   const selectedDimensions = friendlyDimensions(measuredImage);
   const selectedMegapixels = friendlyMegapixels(measuredImage);
@@ -894,7 +896,7 @@ export default function App() {
               {tagError && <p className="delete-error" role="alert">{tagError}</p>}
             </div>
             {details?.path === selectedItem.path && <ImageRelations key={selectedItem.path} path={selectedItem.path}
-              parent={details.parent ?? null} children={details.children ?? []} choices={images}
+              parent={details.parent ?? null} children={details.children ?? []}
               onOpen={setSelected} onChange={() => setReloadVersion((version) => version + 1)} />}
             <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
             <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
@@ -919,7 +921,7 @@ export default function App() {
           </aside>
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
-          <span>{selectedIndex + 1} / {images.length} images on this page</span>
+          <span>{selectedIndex >= 0 ? selectedIndex + 1 + ' / ' + images.length + ' images on this page' : 'Not on the current page'}</span>
           <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close</span>
         </div>
       </div>}

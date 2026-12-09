@@ -126,7 +126,7 @@ Every API request must resolve inside the selected configured library root, incl
 
 ## Image relationships
 
-Images made inside imgbae remember where they came from: an upscaled copy is automatically linked to the image it was made from. In the details panel, **Made from** shows the source image and **Derived images** lists the images made from this one; click a name to open it (when it is on the current page). Use the dropdown to set or change the source image by hand, or **Clear** to remove the link. An image has at most one source, and links cannot form loops.
+Images made inside imgbae remember where they came from: an upscaled copy is automatically linked to the image it was made from. In the details panel, **Made from** shows the source image and **Derived images** lists the images made from this one; click a name to open it, even if it is on another page or in another folder. Search by name in the details panel to set or change the source image by hand, or use **Clear** to remove the link. An image has at most one source, and links cannot form loops.
 
 Relationships are saved in `relations.json` beside the tags file, never in the image files. Like tags, they are keyed by library path, so renaming or moving a file outside imgbae detaches it; deleting an image in imgbae unlinks it from its source and derived images.
 
