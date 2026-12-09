@@ -542,11 +542,11 @@ export default function App() {
       if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor')) return;
-      if (event.key === 'ArrowLeft') {
+      if (event.key === 'ArrowLeft' || event.key === 'j') {
         event.preventDefault();
         moveViewer(-1);
       }
-      if (event.key === 'ArrowRight') {
+      if (event.key === 'ArrowRight' || event.key === 'k') {
         event.preventDefault();
         moveViewer(1);
       }
