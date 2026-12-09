@@ -908,7 +908,7 @@ export default function App() {
             {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)}
               options={'&length=' + descriptionLength + '&style=' + descriptionStyle} />}
             {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
-              models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
+              models={upscale.models} scale={upscale.scale} upscaled={selectedItem.tags?.includes('upscale') ?? false} onDone={() => setReloadVersion((version) => version + 1)} />}
             <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>
