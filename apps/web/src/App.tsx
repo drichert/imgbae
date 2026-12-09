@@ -191,7 +191,7 @@ export default function App() {
   // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
   const pendingViewerRef = useRef<'first' | 'last' | null>(null);
   const [permission, setPermission] = useState(desktopPermission);
-  const [toast, setToast] = useState<{ message: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; path?: string } | null>(null);
   const [newFileNames, setNewFileNames] = useState<Set<string> | null>(null);
   const fileSnapshot = useRef<{ folder: string; names: Set<string> } | null>(null);
 
@@ -294,7 +294,7 @@ export default function App() {
           if (notificationsEnabled && added.length) {
             const message = added.length === 1 ? 'New file: ' + added[0] : added.length + ' new files';
             if (!document.hidden && document.hasFocus()) {
-              setToast({ message });
+              setToast({ message, path: added.length === 1 ? [folder, added[0]].filter(Boolean).join('/') : undefined });
             } else if (desktopPermission() === 'granted') {
               try {
                 new window.Notification('imgbae', { body: message, tag: 'imgbae-new-files' });
@@ -829,7 +829,9 @@ export default function App() {
         </div>
       </main>
       <div className="file-toast" role="status">
-        {toast && <div>{toast.message}</div>}
+        {toast && <div>{toast.path
+          ? <a href="#" onClick={(event) => { event.preventDefault(); setSelected(toast.path!); setToast(null); }}>{toast.message}</a>
+          : toast.message}</div>}
       </div>
 
 
@@ -906,8 +908,7 @@ export default function App() {
             {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)}
               options={'&length=' + descriptionLength + '&style=' + descriptionStyle} />}
             {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
-              models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)}
-              onOpen={(path) => { if (images.some((image) => image.path === path)) setSelected(path); }} />}
+              models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
             <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>

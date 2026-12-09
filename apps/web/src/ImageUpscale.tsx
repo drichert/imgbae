@@ -1,13 +1,13 @@
 import { Loader2, Maximize2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-export default function ImageUpscale({ url, models, scale, onDone, onOpen }: {
-  url: string; models: string[]; scale: number; onDone: () => void; onOpen: (path: string) => void;
+export default function ImageUpscale({ url, models, scale, onDone }: {
+  url: string; models: string[]; scale: number; onDone: () => void;
 }) {
   const pending = useRef<AbortController | null>(null);
   const [model, setModel] = useState(models[0]);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ name: string; path: string } | null>(null);
+  const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState('');
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -22,7 +22,7 @@ export default function ImageUpscale({ url, models, scale, onDone, onOpen }: {
       const response = await fetch(url + '&model=' + encodeURIComponent(model), { method: 'POST', signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Upscaling failed.');
-      setResult({ name: data.name, path: data.path });
+      setResult(data.name);
       onDone();
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Upscaling failed.');
@@ -45,7 +45,7 @@ export default function ImageUpscale({ url, models, scale, onDone, onOpen }: {
     </button>
     <div aria-live="polite">
       {error && <p className="delete-error">{error}</p>}
-      {result && <p>Saved <a href="#" onClick={(event) => { event.preventDefault(); onOpen(result.path); }}>{result.name}</a> next to the original.</p>}
+      {result && <p>Saved <strong>{result}</strong> next to the original.</p>}
     </div>
   </section>;
 }
