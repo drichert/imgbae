@@ -555,6 +555,55 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, viewerSkip, page, totalPages]);
 
+  // Arrow keys move focus between image tiles (up/down by visual row); "v" opens the focused one in the viewer.
+  useEffect(() => {
+    if (selected || deleteTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return;
+      const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
+      if (!tiles.length) return;
+      const current = tiles.findIndex((tile) => tile === document.activeElement);
+      if (event.key === 'v' || event.key === 'V') {
+        if (current < 0) return;
+        event.preventDefault();
+        setSelected(tiles[current].dataset.path || null);
+        return;
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      if (current < 0) { tiles[0].focus(); return; }
+      let target = current;
+      if (event.key === 'ArrowLeft') target = current - 1;
+      else if (event.key === 'ArrowRight') target = current + 1;
+      else {
+        const rects = tiles.map((tile) => tile.getBoundingClientRect());
+        const { top: rowTop, left } = rects[current];
+        const down = event.key === 'ArrowDown';
+        // Nearest tile in the adjacent row, by horizontal position.
+        const candidates = rects.map((rect, i) => i).filter((i) => down ? rects[i].top > rowTop + 1 : rects[i].top < rowTop - 1);
+        if (!candidates.length) return;
+        const rowY = down ? Math.min(...candidates.map((i) => rects[i].top)) : Math.max(...candidates.map((i) => rects[i].top));
+        const row = candidates.filter((i) => Math.abs(rects[i].top - rowY) <= 1);
+        const best = row.reduce((a, b) => Math.abs(rects[a].left - left) <= Math.abs(rects[b].left - left) ? a : b);
+        target = best;
+      }
+      if (target < 0 || target >= tiles.length) return;
+      tiles[target].focus();
+      tiles[target].scrollIntoView({ block: 'nearest' });
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [selected, deleteTarget]);
+
+  // Keep grid focus on the image the viewer is showing, so closing it resumes navigation from there.
+  useEffect(() => {
+    if (!selected) return;
+    const tile = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'))
+      .find((el) => el.dataset.path === selected);
+    tile?.focus({ preventScroll: true });
+  }, [selected]);
+
   const imageCount = browse?.items.filter((item) => item.kind === 'image').length || 0;
   const activeRoot = folder.split('/', 1)[0];
   const folderTrail = breadcrumbs(folder);
@@ -726,6 +775,7 @@ export default function App() {
               return (
                 <div key={item.path} className="tile-cell">
                   <button className={isNewImage ? 'tile tile-new' : 'tile'}
+                    data-path={item.kind === 'image' ? item.path : undefined}
                     onClick={() => item.kind === 'image' ? setSelected(item.path) : undefined}
                     disabled={item.kind === 'file'} title={item.name}>
                     <div className="tile-preview">
