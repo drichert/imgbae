@@ -126,7 +126,7 @@ Every API request must resolve inside the selected configured library root, incl
 
 ## Notes
 
-Use **Notes** in the details panel to attach free text to an image (up to 5000 characters). The note saves when you click away from the box or press **Save note**; clear the box to remove it.
+Use **Notes** in the details panel to attach free text to an image (up to 5000 characters). The note saves when you click away from the box or press **Save note**; clear the box to remove it. The library search has a **Note text** field that finds images whose note contains the text (ignoring case), optionally combined with a filename and tags.
 
 Notes are saved in `notes.json` beside the tags file, never in the image files. Like tags, they are keyed by library path, so renaming or moving a file outside imgbae detaches its note; deleting an image in imgbae removes its note.
 

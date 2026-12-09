@@ -22,6 +22,10 @@ test('persists, clears and removes notes', async (t) => {
   await store.set('Photos/a.png', 'Best of the batch');
   await store.set('Photos/b.png', 'Needs retouching');
 
+  assert.deepEqual([...store.matching('BEST')], ['Photos/a.png']);
+  assert.deepEqual([...store.matching('e')].sort(), ['Photos/a.png', 'Photos/b.png']);
+  assert.deepEqual([...store.matching('zzz')], []);
+
   const reloaded = new NoteStore(file);
   await reloaded.load();
   assert.equal(reloaded.get('Photos/a.png'), 'Best of the batch');

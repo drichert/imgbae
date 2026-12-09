@@ -43,6 +43,16 @@ export class NoteStore {
     return this.images.get(path) ?? '';
   }
 
+  // Paths whose note contains the text, ignoring case.
+  matching(text: string): Set<string> {
+    const needle = text.toLowerCase();
+    const paths = new Set<string>();
+    for (const [path, note] of this.images) {
+      if (note.toLowerCase().includes(needle)) paths.add(path);
+    }
+    return paths;
+  }
+
   set(path: string, note: string): Promise<void> {
     return this.change((images) => {
       if (note) images.set(path, note);

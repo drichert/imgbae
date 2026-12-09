@@ -44,7 +44,7 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = { name?: string; page?: string; pageSize?: string; tag?: string | string[] };
+type SearchQuery = { name?: string; note?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type NoteBody = { path?: unknown; note?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
@@ -356,6 +356,9 @@ async function main(): Promise<void> {
     const rawName = request.query.name;
     const nameInvalid = rawName !== undefined && (typeof rawName !== 'string' || rawName.length > 255 || rawName.includes('\0'));
     const nameFilter = typeof rawName === 'string' ? rawName.trim().toLowerCase() : '';
+    const rawNote = request.query.note;
+    const noteInvalid = rawNote !== undefined && (typeof rawNote !== 'string' || rawNote.length > 255 || rawNote.includes('\0'));
+    const noteFilter = typeof rawNote === 'string' ? rawNote.trim() : '';
     const rawTags = Array.isArray(request.query.tag) ? request.query.tag :
       request.query.tag === undefined ? [] : [request.query.tag];
     let requestedTags: string[] = [];
@@ -365,10 +368,11 @@ async function main(): Promise<void> {
     } catch {
       tagsInvalid = true;
     }
-    if (nameInvalid || tagsInvalid || (!nameFilter && !requestedTags.length)) {
-      return reply.code(400).send({ error: 'Enter a filename or valid tags.' });
+    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length)) {
+      return reply.code(400).send({ error: 'Enter a filename, note text or valid tags.' });
     }
     const taggedPaths = requestedTags.length ? tagStore.matching(requestedTags) : null;
+    const notedPaths = noteFilter ? noteStore.matching(noteFilter) : null;
 
     const page = pageNumber(request.query.page);
     const pageSize = pageSizeNumber(request.query.pageSize);
@@ -396,6 +400,7 @@ async function main(): Promise<void> {
           if (!entry.name.toLowerCase().includes(nameFilter)) continue;
           const path = publicPath(root, file);
           if (taggedPaths && !taggedPaths.has(path)) continue;
+          if (notedPaths && !notedPaths.has(path)) continue;
           try {
             const stat = await lstat(file);
             if (!stat.isFile() || await realpath(file) !== file) continue;
