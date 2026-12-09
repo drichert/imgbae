@@ -140,6 +140,22 @@ function breadcrumbs(path: string) {
   }))];
 }
 
+const gridKeys: Record<string, string> = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' };
+
+// Index of the tile a grid arrow key moves to from `current`; up/down jump to the nearest tile by position in the adjacent row.
+function adjacentTile(tiles: HTMLElement[], current: number, key: string): number {
+  if (key === 'ArrowLeft') return current - 1;
+  if (key === 'ArrowRight') return current + 1;
+  const rects = tiles.map((tile) => tile.getBoundingClientRect());
+  const { top: rowTop, left } = rects[current];
+  const down = key === 'ArrowDown';
+  const candidates = rects.map((_, i) => i).filter((i) => down ? rects[i].top > rowTop + 1 : rects[i].top < rowTop - 1);
+  if (!candidates.length) return -1;
+  const rowY = down ? Math.min(...candidates.map((i) => rects[i].top)) : Math.max(...candidates.map((i) => rects[i].top));
+  const row = candidates.filter((i) => Math.abs(rects[i].top - rowY) <= 1);
+  return row.reduce((a, b) => Math.abs(rects[a].left - left) <= Math.abs(rects[b].left - left) ? a : b);
+}
+
 export default function App() {
   const [folder, setFolder] = useState(currentHashPath);
   const [roots, setRoots] = useState<LibraryRoot[]>([]);
@@ -542,13 +558,18 @@ export default function App() {
       if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor')) return;
-      if (event.key === 'ArrowLeft' || event.key === 'j') {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = gridKeys[event.key] ?? event.key;
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
         event.preventDefault();
-        moveViewer(-1);
-      }
-      if (event.key === 'ArrowRight' || event.key === 'k') {
+        moveViewer(key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.key === 'j' || event.key === 'k') {
+        // Move as the grid selection would, by visual row.
         event.preventDefault();
-        moveViewer(1);
+        const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
+        const current = tiles.findIndex((tile) => tile.dataset.path === selected);
+        const target = current >= 0 ? adjacentTile(tiles, current, key) : -1;
+        if (target >= 0) setSelected(tiles[target].dataset.path || null);
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -564,25 +585,11 @@ export default function App() {
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
-      const key = ({ h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' } as Record<string, string>)[event.key] ?? event.key;
+      const key = gridKeys[event.key] ?? event.key;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
       event.preventDefault();
       if (current < 0) { tiles[0].focus(); return; }
-      let target = current;
-      if (key === 'ArrowLeft') target = current - 1;
-      else if (key === 'ArrowRight') target = current + 1;
-      else {
-        const rects = tiles.map((tile) => tile.getBoundingClientRect());
-        const { top: rowTop, left } = rects[current];
-        const down = key === 'ArrowDown';
-        // Nearest tile in the adjacent row, by horizontal position.
-        const candidates = rects.map((rect, i) => i).filter((i) => down ? rects[i].top > rowTop + 1 : rects[i].top < rowTop - 1);
-        if (!candidates.length) return;
-        const rowY = down ? Math.min(...candidates.map((i) => rects[i].top)) : Math.max(...candidates.map((i) => rects[i].top));
-        const row = candidates.filter((i) => Math.abs(rects[i].top - rowY) <= 1);
-        const best = row.reduce((a, b) => Math.abs(rects[a].left - left) <= Math.abs(rects[b].left - left) ? a : b);
-        target = best;
-      }
+      const target = adjacentTile(tiles, current, key);
       if (target < 0 || target >= tiles.length) return;
       tiles[target].focus();
       tiles[target].scrollIntoView({ block: 'nearest' });
