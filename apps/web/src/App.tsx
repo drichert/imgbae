@@ -541,12 +541,6 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (deleteTarget) return;
       if (event.key === 'Escape') setSelected(null);
-      if ((event.key === 'v' || event.key === 'V') && !event.ctrlKey && !event.metaKey && !event.altKey
-        && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
-        event.preventDefault();
-        setSelected(null);
-        return;
-      }
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor')) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
@@ -561,7 +555,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, viewerSkip, page, totalPages]);
 
-  // Arrow keys move focus between image tiles (up/down by visual row); "v" opens the focused one in the viewer.
+  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile.
   useEffect(() => {
     if (selected || deleteTarget) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -570,22 +564,17 @@ export default function App() {
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
-      if (event.key === 'v' || event.key === 'V') {
-        if (current < 0) return;
-        event.preventDefault();
-        setSelected(tiles[current].dataset.path || null);
-        return;
-      }
-      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+      const key = ({ h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' } as Record<string, string>)[event.key] ?? event.key;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
       event.preventDefault();
       if (current < 0) { tiles[0].focus(); return; }
       let target = current;
-      if (event.key === 'ArrowLeft') target = current - 1;
-      else if (event.key === 'ArrowRight') target = current + 1;
+      if (key === 'ArrowLeft') target = current - 1;
+      else if (key === 'ArrowRight') target = current + 1;
       else {
         const rects = tiles.map((tile) => tile.getBoundingClientRect());
         const { top: rowTop, left } = rects[current];
-        const down = event.key === 'ArrowDown';
+        const down = key === 'ArrowDown';
         // Nearest tile in the adjacent row, by horizontal position.
         const candidates = rects.map((rect, i) => i).filter((i) => down ? rects[i].top > rowTop + 1 : rects[i].top < rowTop - 1);
         if (!candidates.length) return;
