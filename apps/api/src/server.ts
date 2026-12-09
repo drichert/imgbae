@@ -2,6 +2,7 @@ import fastify from 'fastify';
 import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
+import { InvalidRelation, RelationStore } from './relations.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
@@ -44,6 +45,7 @@ type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
 type SearchQuery = { name?: string; page?: string; pageSize?: string; tag?: string | string[] };
+type RelationBody = { path?: unknown; parent?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
 const defaultPageSize = 96;
@@ -152,6 +154,8 @@ async function main(): Promise<void> {
   }
   const tagStore = new TagStore(resolveTagsFile(config));
   await tagStore.load();
+  const relationStore = new RelationStore(join(dirname(resolveTagsFile(config)), 'relations.json'));
+  await relationStore.load();
 
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {
@@ -194,7 +198,7 @@ async function main(): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ForbiddenPath) {
       void reply.code(403).send({ error: error.message });
-    } else if (error instanceof InvalidTags) {
+    } else if (error instanceof InvalidTags || error instanceof InvalidRelation) {
       void reply.code(400).send({ error: error.message });
     } else if (error instanceof UpscaleRejected) {
       void reply.code(error.statusCode).send({ error: error.message });
@@ -334,6 +338,24 @@ async function main(): Promise<void> {
     return { path, tags };
   });
 
+  app.put<{ Body: RelationBody }>('/api/relations', async (request, reply) => {
+    const body = request.body;
+    if (!body || typeof body.path !== 'string' || (body.parent !== null && typeof body.parent !== 'string')) {
+      return reply.code(400).send({ error: 'Invalid relation request.' });
+    }
+    const { root, file } = await imageFile(body.path);
+    const path = publicPath(root, file);
+    if (path !== body.path) throw new ForbiddenPath('Non-canonical image path');
+    let parent: string | null = null;
+    if (body.parent !== null) {
+      const found = await imageFile(body.parent);
+      parent = publicPath(found.root, found.file);
+      if (parent !== body.parent) throw new ForbiddenPath('Non-canonical image path');
+    }
+    await relationStore.setParent(path, parent);
+    return { path, parent, children: relationStore.children(path) };
+  });
+
   // Searches walk the folders and look only at names and the tag file; image contents are never read.
   app.get<{ Querystring: SearchQuery }>('/api/search', async (request, reply) => {
     const rawName = request.query.name;
@@ -422,6 +444,8 @@ async function main(): Promise<void> {
     return {
       path: publicPath(root, file),
       tags: tagStore.get(publicPath(root, file)),
+      parent: relationStore.parent(publicPath(root, file)),
+      children: relationStore.children(publicPath(root, file)),
       name: file.split(sep).pop(),
       size: stat.size, modifiedAt: stat.mtime.toISOString(),
       width: metadata.autoOrient.width ?? null, height: metadata.autoOrient.height ?? null,
@@ -508,6 +532,7 @@ async function main(): Promise<void> {
       const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal);
       const path = publicPath(root, join(dirname(file), result.name));
       await tagStore.set(path, ['upscale']);
+      await relationStore.setParent(path, publicPath(root, file));
       return { ...result, path };
     } catch (cause) {
       if (cause instanceof UpscaleRejected) throw cause;
@@ -576,6 +601,7 @@ async function main(): Promise<void> {
     });
     metadataCache.clear();
     await tagStore.remove(body.path);
+    await relationStore.remove(body.path);
     return { deleted: true, path: body.path };
   });
 

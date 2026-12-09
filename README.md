@@ -124,6 +124,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for the explicitly staged features, inclu
 
 Every API request must resolve inside the selected configured library root, including after resolving symlinks. Unsupported files cannot be served through the image endpoint. Read-only behavior remains the default. The deletion endpoint requires an explicitly enabled root.
 
+## Image relationships
+
+Images made inside imgbae remember where they came from: an upscaled copy is automatically linked to the image it was made from. In the details panel, **Made from** shows the source image and **Derived images** lists the images made from this one; click a name to open it, even if it is on another page or in another folder. Search by name in the details panel to set or change the source image by hand, or use **Clear** to remove the link. An image has at most one source, and links cannot form loops.
+
+Relationships are saved in `relations.json` beside the tags file, never in the image files. Like tags, they are keyed by library path, so renaming or moving a file outside imgbae detaches it; deleting an image in imgbae unlinks it from its source and derived images.
+
 ## Tags
 
 Open an image and use **Tags** in the details panel to add tags (type and press Enter; separate several with commas) or remove them. Click a tag to search for it. Tags show on gallery tiles, and the library search has a **Tags** field: list several to find images that have all of them, optionally combined with a filename. Tags are case-insensitive, up to 40 characters, with up to 50 per image.

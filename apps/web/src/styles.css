@@ -209,3 +209,14 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .image-upscale button:disabled{opacity:.6}
 .image-upscale button .spin{animation:spin 1s linear infinite}
 @media (prefers-reduced-motion:reduce){.image-upscale button .spin{animation:none}}
+
+.relation-editor{display:flex;flex-direction:column;gap:6px}
+.relation-editor select{width:100%;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
+.relation-parent{display:flex;align-items:center;gap:8px;font-size:12px;overflow-wrap:anywhere}
+.relation-editor button{background:none;border:0;color:#9fb4e0;font:inherit;cursor:pointer;padding:0}
+.relation-editor button:hover:not(:disabled){text-decoration:underline}
+.relation-children{margin:0;padding-left:18px;font-size:12px;overflow-wrap:anywhere}
+.relation-editor input{width:100%;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
+.relation-choices{list-style:none;margin:0;padding:0;max-height:160px;overflow-y:auto;font-size:12px}
+.relation-choices button{display:block;width:100%;text-align:left;padding:4px 2px;overflow-wrap:anywhere}
+.relation-empty{color:#9a9fb5;padding:4px 2px}
