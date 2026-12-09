@@ -33,7 +33,7 @@ The user-facing product should become useful **before** any advanced processing 
 - [ ] Metadata preservation and sidecar options, especially for ComfyUI PNGs
 
 ## 5. AI upscaling
-- [ ] Selectable model registry (e.g., Real-ESRGAN-compatible models, 4× UltraSharp, NMKD Siax)
+- [x] Selectable model registry (e.g., Real-ESRGAN-compatible models, 4× UltraSharp, NMKD Siax), via the `models` folder of `realesrgan-ncnn-vulkan`
 - [ ] GPU autodetection, compatible inference backend selection and CPU fallback
 - [ ] VRAM-aware tiling, progress and cancellation
 - [ ] Keep processing device independent of storage location
