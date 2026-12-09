@@ -1,8 +1,8 @@
 import { Loader2, Maximize2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-export default function ImageUpscale({ url, models, scale, upscaled, onDone }: {
-  url: string; models: string[]; scale: number; upscaled: boolean; onDone: () => void;
+export default function ImageUpscale({ url, models, scale, onDone }: {
+  url: string; models: string[]; scale: number; onDone: () => void;
 }) {
   const pending = useRef<AbortController | null>(null);
   const [model, setModel] = useState(models[0]);
@@ -13,7 +13,6 @@ export default function ImageUpscale({ url, models, scale, upscaled, onDone }: {
 
   async function upscale() {
     if (pending.current) return;
-    if (upscaled && !window.confirm('This image has already been upscaled. Proceed?')) return;
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
