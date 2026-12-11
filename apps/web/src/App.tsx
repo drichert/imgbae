@@ -716,17 +716,10 @@ export default function App() {
         if (item && canDelete(item)) { event.preventDefault(); openDelete(item); }
         return;
       }
-      const key = gridKeys[event.key] ?? event.key;
-      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
-        moveViewer(key === 'ArrowLeft' ? -1 : 1);
-      } else if (event.key === 'j' || event.key === 'k') {
-        // Move as the grid selection would, by visual row.
-        event.preventDefault();
-        const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
-        const current = tiles.findIndex((tile) => tile.dataset.path === selected);
-        const target = current >= 0 ? adjacentTile(tiles, current, key) : -1;
-        if (target >= 0) setSelected(tiles[target].dataset.path || null);
+        moveViewer(event.key === 'ArrowLeft' ? -1 : 1);
       }
     };
     document.addEventListener('keydown', onKeyDown);
