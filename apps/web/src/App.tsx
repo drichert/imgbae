@@ -177,6 +177,11 @@ export default function App() {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [bulkDeleteItems, setBulkDeleteItems] = useState<LibraryItem[] | null>(null);
   const lastCheckedRef = useRef<string | null>(null);
+  const [bulkTagging, setBulkTagging] = useState(false);
+  const [bulkTagInput, setBulkTagInput] = useState('');
+  const [bulkTagRemove, setBulkTagRemove] = useState<Set<string>>(new Set());
+  const [bulkTagError, setBulkTagError] = useState('');
+  const [bulkTagSaving, setBulkTagSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [knownTags, setKnownTags] = useState<TagCount[]>([]);
@@ -571,6 +576,66 @@ export default function App() {
     setDeleting(false);
   }
 
+  function closeBulkTags() {
+    if (bulkTagSaving) return;
+    setBulkTagging(false);
+    setBulkTagInput('');
+    setBulkTagRemove(new Set());
+    setBulkTagError('');
+  }
+
+  // Tags currently on the selection, with how many selected images carry each.
+  const checkedTagCounts = (() => {
+    const counts = new Map<string, number>();
+    for (const item of checkedItems) for (const tag of item.tags ?? []) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return [...counts].sort(([a], [b]) => a.localeCompare(b));
+  })();
+
+  async function applyBulkTags(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (bulkTagSaving) return;
+    const added = bulkTagInput.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean);
+    if (!added.length && !bulkTagRemove.size) return;
+    setBulkTagSaving(true);
+    setBulkTagError('');
+    const failed: { item: LibraryItem; reason: string }[] = [];
+    const saved = new Map<string, string[]>();
+    for (const item of checkedItems) {
+      const tags = [...new Set([...(item.tags ?? []).filter((tag) => !bulkTagRemove.has(tag)), ...added])];
+      if (tags.length === (item.tags ?? []).length && tags.every((tag) => item.tags?.includes(tag))) continue;
+      try {
+        const response = await fetch('/api/tags', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item.path, tags }),
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string; tags?: string[] };
+        if (!response.ok || !result.tags) throw new Error(result.error || 'Unable to save tags (' + response.status + ')');
+        saved.set(item.path, result.tags);
+      } catch (cause) {
+        failed.push({ item, reason: cause instanceof Error ? cause.message : 'Unable to save tags' });
+      }
+    }
+    if (saved.size) {
+      setBrowse((current) => current && {
+        ...current, items: current.items.map((entry) => saved.has(entry.path) ? { ...entry, tags: saved.get(entry.path) } : entry),
+      });
+    }
+    setBulkTagSaving(false);
+    if (failed.length) {
+      setBulkTagInput('');
+      setBulkTagRemove(new Set());
+      setBulkTagError(saved.size + ' updated, ' + failed.length + ' failed: ' +
+        failed.map(({ item, reason }) => item.name + ' (' + reason + ')').join('; '));
+    } else {
+      setBulkTagging(false);
+      setBulkTagInput('');
+      setBulkTagRemove(new Set());
+      setToast({ message: 'Tags updated on ' + saved.size + (saved.size === 1 ? ' image' : ' images') });
+    }
+  }
+
   async function saveTags(item: LibraryItem, tags: string[]) {
     if (savingTags) return;
     setSavingTags(true);
@@ -630,6 +695,15 @@ export default function App() {
   }, [deleteTarget, bulkDeleteItems, deleting]);
 
   useEffect(() => {
+    if (!bulkTagging) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeBulkTags();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [bulkTagging, bulkTagSaving]);
+
+  useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (deleteTarget || bulkDeleteItems) return;
@@ -683,7 +757,7 @@ export default function App() {
 
   // Escape clears a grid selection and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
-    if (!checked.size || selected || deleteTarget || bulkDeleteItems) return;
+    if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
       else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
@@ -694,7 +768,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [checked, selected, deleteTarget, bulkDeleteItems, images, deleteRoots]);
+  }, [checked, selected, deleteTarget, bulkDeleteItems, bulkTagging, images, deleteRoots]);
 
   useEffect(() => { clearChecked(); }, [folder, page, search, sort, order, pageSize]);
 
@@ -857,6 +931,7 @@ export default function App() {
               <span>{checked.size} selected{deletableChecked.length < checked.size && ' (' + deletableChecked.length + ' deletable)'}</span>
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
+              <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
               {deletableChecked.length > 0 && (
                 <button type="button" className="selection-delete" onClick={openBulkDelete}><Trash2 size={14} /> Delete…</button>
               )}
@@ -1037,6 +1112,46 @@ export default function App() {
           <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
+
+      {bulkTagging && (
+        <div className="delete-backdrop" onClick={closeBulkTags}>
+          <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="bulk-tag-title"
+            onClick={(event) => event.stopPropagation()}>
+            <form className="tag-form" onSubmit={(event) => { void applyBulkTags(event); }}>
+              <h2 id="bulk-tag-title">Tag {checkedItems.length} {checkedItems.length === 1 ? 'image' : 'images'}</h2>
+              <input autoFocus aria-label="Add tags to selected images" placeholder="Add tags, separated by commas"
+                maxLength={200} list="known-tags-bulk" value={bulkTagInput}
+                onChange={(event) => setBulkTagInput(event.target.value)} disabled={bulkTagSaving} />
+              <datalist id="known-tags-bulk">
+                {knownTags.map(({ name }) => <option key={name} value={name} />)}
+              </datalist>
+              {checkedTagCounts.length > 0 && <>
+                <p className="bulk-tag-heading">Current tags (click to remove from all selected)</p>
+                <div className="tag-list">
+                  {checkedTagCounts.map(([tag, count]) => (
+                    <span key={tag} className={'tag-chip' + (bulkTagRemove.has(tag) ? ' tag-chip-removed' : '')}>
+                      <button type="button" disabled={bulkTagSaving} aria-pressed={bulkTagRemove.has(tag)}
+                        title={bulkTagRemove.has(tag) ? 'Keep ' + tag : 'Remove ' + tag}
+                        onClick={() => setBulkTagRemove((current) => {
+                          const next = new Set(current);
+                          if (!next.delete(tag)) next.add(tag);
+                          return next;
+                        })}>{tag} ({count})</button>
+                    </span>
+                  ))}
+                </div>
+              </>}
+              {bulkTagError && <p className="delete-error" role="alert">{bulkTagError}</p>}
+              <div className="delete-actions">
+                <button type="button" onClick={closeBulkTags} disabled={bulkTagSaving}>Close</button>
+                <button type="submit" disabled={bulkTagSaving || (!bulkTagInput.trim() && !bulkTagRemove.size)}>
+                  {bulkTagSaving ? 'Saving…' : 'Apply'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {bulkDeleteItems && (
         <div className="delete-backdrop" onClick={closeDelete}>
