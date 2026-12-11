@@ -213,3 +213,17 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .note-editor{display:flex;flex-direction:column;gap:6px}
 .note-editor textarea{width:100%;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px;resize:vertical}
 .note-editor button{align-self:flex-start;padding:5px 10px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:6px;font-size:12px;cursor:pointer}
+
+.tile-check{position:absolute;top:8px;left:8px;z-index:1;display:grid;place-items:center;width:24px;height:24px;padding:0;border-radius:7px;color:#fff;background:#1a1c22d9;border:1px solid #4a4e5e;opacity:0;transition:opacity .15s ease}
+.tile-cell:hover .tile-check,.tile-check:focus-visible,.tile-check.on{opacity:1}
+.tile-check.on{background:#5865d6;border-color:#a2abf8}
+.tile-checked{border-color:#a2abf8;box-shadow:0 0 0 2px #a2abf866}
+@media(hover:none){.tile-check{opacity:1}}
+.selection-bar{display:flex;align-items:center;gap:10px;margin-bottom:14px;padding:8px 12px;background:#1d1f26;border:1px solid #3a3e4b;border-radius:10px;font-size:13px;color:#c9cad1}
+.selection-bar span{margin-right:auto}
+.selection-bar button{display:flex;align-items:center;gap:6px;background:#2a2d38;border:1px solid #3a3e4b;color:#e5e6ec;border-radius:8px;padding:7px 12px;font-size:12px}
+.selection-bar .selection-delete{color:#ffadae}
+.selection-bar .selection-delete:hover{background:#4b2930;border-color:#ba6470;color:#ffd6d6}
+.delete-list{list-style:none;margin:0 0 18px;padding:0;max-height:260px;overflow:auto;font-size:12px;background:#13151b;border:1px solid #3b3d48;border-radius:7px}
+.delete-list li{padding:7px 12px;overflow-wrap:anywhere;border-bottom:1px solid #262833}
+.delete-list li:last-child{border-bottom:none}

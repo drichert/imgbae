@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
+  Check, Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -174,6 +174,9 @@ export default function App() {
   const [upscale, setUpscale] = useState<{ scale: number; models: string[] }>({ scale: 4, models: [] });
   const [deleteTarget, setDeleteTarget] = useState<LibraryItem | null>(null);
   const [deleteError, setDeleteError] = useState('');
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkDeleteItems, setBulkDeleteItems] = useState<LibraryItem[] | null>(null);
+  const lastCheckedRef = useRef<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [knownTags, setKnownTags] = useState<TagCount[]>([]);
@@ -469,6 +472,7 @@ export default function App() {
   function closeDelete() {
     if (deleting) return;
     setDeleteTarget(null);
+    setBulkDeleteItems(null);
     setDeleteError('');
   }
 
@@ -498,6 +502,73 @@ export default function App() {
     } finally {
       setDeleting(false);
     }
+  }
+
+  function clearChecked() {
+    setChecked(new Set());
+    lastCheckedRef.current = null;
+  }
+
+  // Plain toggle, or shift to extend from the last toggled tile across the tiles in between.
+  function toggleChecked(path: string, range: boolean) {
+    const next = new Set(checked);
+    const anchor = lastCheckedRef.current;
+    if (range && anchor && anchor !== path) {
+      const paths = images.map((item) => item.path);
+      const [from, to] = [paths.indexOf(anchor), paths.indexOf(path)];
+      if (from >= 0 && to >= 0) {
+        for (const between of paths.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(between);
+      }
+    } else if (next.has(path)) next.delete(path);
+    else next.add(path);
+    lastCheckedRef.current = path;
+    setChecked(next);
+  }
+
+  const checkedItems = images.filter((item) => checked.has(item.path));
+  const deletableChecked = checkedItems.filter(canDelete);
+
+  function openBulkDelete() {
+    if (!deletableChecked.length) return;
+    setBulkDeleteItems(deletableChecked);
+    setDeleteError('');
+  }
+
+  async function confirmBulkDelete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const targets = bulkDeleteItems;
+    if (!targets || deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    const failed: { item: LibraryItem; reason: string }[] = [];
+    for (const item of targets) {
+      try {
+        const response = await fetch('/api/image', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item.path, confirmName: item.name, size: item.size, modifiedAt: item.modifiedAt }),
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        if (!response.ok) throw new Error(result.error || 'Unable to delete image (' + response.status + ')');
+      } catch (cause) {
+        failed.push({ item, reason: cause instanceof Error ? cause.message : 'Deletion failed' });
+      }
+    }
+    const deletedCount = targets.length - failed.length;
+    if (deletedCount) setReloadVersion((version) => version + 1);
+    if (failed.length) {
+      // Keep only the failures selected and listed so the user can retry or inspect them.
+      setChecked(new Set(failed.map(({ item }) => item.path)));
+      setBulkDeleteItems(failed.map(({ item }) => item));
+      setDeleteError(deletedCount + ' deleted, ' + failed.length + ' failed: ' +
+        failed.map(({ item, reason }) => item.name + ' (' + reason + ')').join('; '));
+    } else {
+      clearChecked();
+      setBulkDeleteItems(null);
+      setToast({ message: deletedCount + (deletedCount === 1 ? ' image' : ' images') + ' deleted permanently' });
+    }
+    setDeleting(false);
   }
 
   async function saveTags(item: LibraryItem, tags: string[]) {
@@ -550,21 +621,27 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!deleteTarget) return;
+    if (!deleteTarget && !bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !deleting) closeDelete();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [deleteTarget, deleting]);
+  }, [deleteTarget, bulkDeleteItems, deleting]);
 
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (deleteTarget) return;
+      if (deleteTarget || bulkDeleteItems) return;
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor, .note-editor')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Delete') {
+        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+        const item = images.find((entry) => entry.path === selected);
+        if (item && canDelete(item)) { event.preventDefault(); openDelete(item); }
+        return;
+      }
       const key = gridKeys[event.key] ?? event.key;
       if (key === 'ArrowLeft' || key === 'ArrowRight') {
         event.preventDefault();
@@ -580,11 +657,11 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, selectedIndex, images, deleteTarget, viewerSkip, page, totalPages]);
+  }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, deleteRoots, viewerSkip, page, totalPages]);
 
   // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile.
   useEffect(() => {
-    if (selected || deleteTarget) return;
+    if (selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return;
@@ -602,7 +679,24 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, deleteTarget]);
+  }, [selected, deleteTarget, bulkDeleteItems]);
+
+  // Escape clears a grid selection and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
+  useEffect(() => {
+    if (!checked.size || selected || deleteTarget || bulkDeleteItems) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') clearChecked();
+      else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
+        event.preventDefault();
+        openBulkDelete();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [checked, selected, deleteTarget, bulkDeleteItems, images, deleteRoots]);
+
+  useEffect(() => { clearChecked(); }, [folder, page, search, sort, order, pageSize]);
 
   // Keep grid focus on the image the viewer is showing, so closing it resumes navigation from there.
   useEffect(() => {
@@ -758,6 +852,17 @@ export default function App() {
             <span className="counter">{browse ? browse.total.toLocaleString() + (search ? ' matches' : ' entries') + ' · ' + imageCount + ' images on page' : search ? 'Searching library' : 'Loading library'}</span>
           </div>
 
+          {checked.size > 0 && (
+            <div className="selection-bar" role="region" aria-label="Selected images">
+              <span>{checked.size} selected{deletableChecked.length < checked.size && ' (' + deletableChecked.length + ' deletable)'}</span>
+              <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
+              <button type="button" onClick={clearChecked}>Clear</button>
+              {deletableChecked.length > 0 && (
+                <button type="button" className="selection-delete" onClick={openBulkDelete}><Trash2 size={14} /> Delete…</button>
+              )}
+            </div>
+          )}
+
           {error && <div className="message error"><strong>Unable to open library</strong><p>{error}</p><small>Check that the API is running and the library folders configured with IMGBAE_CONFIG, IMGBAE_ROOTS, or IMGBAE_ROOT are readable.</small></div>}
           {loading && !error && <div className="message">{search ? 'Searching the library…' : 'Loading folder...'}</div>}
           {!loading && !error && visible.length === 0 && <div className="message">
@@ -782,9 +887,13 @@ export default function App() {
               const isNewImage = item.kind === 'image' && newFileNames?.has(item.name);
               return (
                 <div key={item.path} className="tile-cell">
-                  <button className={isNewImage ? 'tile tile-new' : 'tile'}
+                  <button className={(isNewImage ? 'tile tile-new' : 'tile') + (checked.has(item.path) ? ' tile-checked' : '')}
                     data-path={item.kind === 'image' ? item.path : undefined}
-                    onClick={() => item.kind === 'image' ? setSelected(item.path) : undefined}
+                    onClick={(event) => {
+                      if (item.kind !== 'image') return;
+                      if (event.ctrlKey || event.metaKey || event.shiftKey) toggleChecked(item.path, event.shiftKey);
+                      else setSelected(item.path);
+                    }}
                     disabled={item.kind === 'file'} title={item.name}>
                     <div className="tile-preview">
                       {item.kind === 'image'
@@ -810,6 +919,14 @@ export default function App() {
                       </div>
                     </div>
                   </button>
+                  {item.kind === 'image' && (
+                    <button type="button" className={'tile-check' + (checked.has(item.path) ? ' on' : '')}
+                      role="checkbox" aria-checked={checked.has(item.path)} aria-label={'Select ' + item.name}
+                      title="Select (shift-click to select a range)"
+                      onClick={(event) => toggleChecked(item.path, event.shiftKey)}>
+                      {checked.has(item.path) && <Check size={14} />}
+                    </button>
+                  )}
                   {item.kind === 'image' && <div className="tile-actions">
                     <a className="tile-action" href={downloadUrl(item)} download={item.name}
                       aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>
@@ -917,9 +1034,31 @@ export default function App() {
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
           <span>{selectedIndex + 1} / {images.length} images on this page</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
+
+      {bulkDeleteItems && (
+        <div className="delete-backdrop" onClick={closeDelete}>
+          <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="bulk-delete-title"
+            onClick={(event) => event.stopPropagation()}>
+            <form onSubmit={(event) => { void confirmBulkDelete(event); }}>
+              <h2 id="bulk-delete-title">Permanently delete {bulkDeleteItems.length} {bulkDeleteItems.length === 1 ? 'image' : 'images'}?</h2>
+              <p>This removes the original files immediately. There is no trash, undo, or recovery in imgbae.</p>
+              <ul className="delete-list">
+                {bulkDeleteItems.map((item) => <li key={item.path} title={item.path}>{item.name}</li>)}
+              </ul>
+              {deleteError && <p className="delete-error" role="alert">{deleteError}</p>}
+              <div className="delete-actions">
+                <button autoFocus type="button" onClick={closeDelete} disabled={deleting}>Cancel</button>
+                <button className="delete-confirm" type="submit" disabled={deleting}>
+                  {deleting ? 'Deleting…' : 'Delete ' + bulkDeleteItems.length + (bulkDeleteItems.length === 1 ? ' image' : ' images') + ' permanently'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {deleteTarget && (
         <div className="delete-backdrop" onClick={closeDelete}>
