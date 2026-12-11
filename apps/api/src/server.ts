@@ -214,9 +214,11 @@ async function main(): Promise<void> {
     }
   });
 
+  const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
   app.get('/api/health', async () => ({ ok: true }));
   app.get('/api/capabilities', async (request) => ({
     deleteRoots: [...deleteRoots],
+    vision: { model: visionModel },
     upscale: upscaleBinary
       ? { scale: upscaleScale, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
         request.log.warn({ err: cause }, 'Could not list upscale models');
@@ -454,7 +456,6 @@ async function main(): Promise<void> {
     };
   });
 
-  const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
   const descriptionLengths = {
     short: { sentences: 'Use at most two sentences.', keywords: 'Use at most 8 keywords.', tokens: 256 },
     medium: { sentences: 'Use three to five sentences in a single paragraph.', keywords: 'Use 8 to 15 keywords.', tokens: 512 },
@@ -467,8 +468,26 @@ async function main(): Promise<void> {
   } as const;
   const descriptionRules = 'Start directly with the content, without phrases like "This image shows". ' +
     'Do not use markdown, headings, or speculation about intent, and do not repeat yourself.';
+  const samplingLimits = {
+    temperature: [0, 2], top_k: [0, 1000], top_p: [0, 1], repeat_penalty: [0, 2], num_predict: [1, 4096],
+  } as const;
+  const integerSamplingOptions = new Set(['top_k', 'num_predict']);
+  const maxPromptLength = 2000;
   let describing = false;
   app.post<{ Querystring: PathQuery & { length?: string; style?: string } }>('/api/description', async (request, reply) => {
+    const body = isObject(request.body) ? request.body : {};
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    if (prompt.length > maxPromptLength) return reply.code(400).send({ error: 'Prompt is too long.' });
+    const sampling: Record<string, number> = {};
+    const requested = isObject(body.options) ? body.options : {};
+    for (const [name, [min, max]] of Object.entries(samplingLimits)) {
+      const value = requested[name];
+      if (value === undefined || value === null) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+        return reply.code(400).send({ error: `${name} must be between ${min} and ${max}.` });
+      }
+      sampling[name] = integerSamplingOptions.has(name) ? Math.round(value) : value;
+    }
     const { file } = await imageFile(request.query.path);
     const length = descriptionLengths[request.query.length as keyof typeof descriptionLengths] ?? descriptionLengths.short;
     const style = descriptionStyles[request.query.style as keyof typeof descriptionStyles] ?? descriptionStyles.plain;
@@ -493,10 +512,10 @@ async function main(): Promise<void> {
             model: visionModel, stream: false, think: false,
             messages: [{
               role: 'user',
-              content: ['Describe this image.', style, style === descriptionStyles.tags ? length.keywords : length.sentences, descriptionRules].filter(Boolean).join(' '),
+              content: prompt || ['Describe this image.', style, style === descriptionStyles.tags ? length.keywords : length.sentences, descriptionRules].filter(Boolean).join(' '),
               images: [preview.toString('base64')],
             }],
-            options: { num_predict: length.tokens },
+            options: { num_predict: length.tokens, ...sampling },
           }),
         });
         if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + visionModel });

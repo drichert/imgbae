@@ -198,6 +198,20 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .image-description button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:8px;font-size:13px;font-weight:600;transition:background .15s,border-color .15s}
 .image-description button:hover:not(:disabled){background:#394066;border-color:#6671b3}
 .image-description button:disabled{opacity:.6}
+.description-heading{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.image-description .help-button{padding:2px;background:none;border:0;color:#a6a9b7;font-weight:400}
+.image-description .help-button:hover:not(:disabled){background:none;border:0;color:#eff0fa}
+.description-help{color:#aeb9d0;font-size:12px;margin:4px 0 8px}
+.description-prompt{display:grid;gap:5px;color:#c7cad6;margin-bottom:8px}
+.description-prompt textarea,.description-param input{box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
+.description-prompt textarea{width:100%;resize:vertical}
+.image-description .description-toggle{padding:3px 0;margin:0 0 8px;background:none;border:0;color:#9fb4e0;font-size:12px;font-weight:400;text-decoration:underline}
+.image-description .description-toggle:hover:not(:disabled){background:none;border:0;color:#c9d6f5}
+.description-advanced{padding:8px 10px;margin-bottom:10px;border:1px solid #343842;border-radius:6px}
+.description-param{margin-bottom:6px}
+.description-param-row{display:flex;align-items:center;gap:6px}
+.description-param-row label{flex:1}
+.description-param input{width:80px}
 .image-description button .spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.image-description button .spin{animation:none}}
