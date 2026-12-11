@@ -227,3 +227,6 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .delete-list{list-style:none;margin:0 0 18px;padding:0;max-height:260px;overflow:auto;font-size:12px;background:#13151b;border:1px solid #3b3d48;border-radius:7px}
 .delete-list li{padding:7px 12px;overflow-wrap:anywhere;border-bottom:1px solid #262833}
 .delete-list li:last-child{border-bottom:none}
+.bulk-tag-heading{margin:16px 0 8px!important}
+.tag-chip-removed{opacity:.5;text-decoration:line-through;border-color:#ba6470}
+.delete-dialog .tag-form h2{margin-bottom:14px}
