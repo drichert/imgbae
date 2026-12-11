@@ -636,6 +636,12 @@ export default function App() {
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor, .note-editor')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Delete') {
+        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+        const item = images.find((entry) => entry.path === selected);
+        if (item && canDelete(item)) { event.preventDefault(); openDelete(item); }
+        return;
+      }
       const key = gridKeys[event.key] ?? event.key;
       if (key === 'ArrowLeft' || key === 'ArrowRight') {
         event.preventDefault();
@@ -651,7 +657,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, selectedIndex, images, deleteTarget, viewerSkip, page, totalPages]);
+  }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, deleteRoots, viewerSkip, page, totalPages]);
 
   // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile.
   useEffect(() => {
@@ -1028,7 +1034,7 @@ export default function App() {
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
           <span>{selectedIndex + 1} / {images.length} images on this page</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
 
