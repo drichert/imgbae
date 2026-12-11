@@ -675,7 +675,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, deleteTarget, bulkDeleteItems]);
 
-  // Escape clears a grid selection and Delete opens the bulk delete confirmation. Leaving leaving the page it was made on also clears it.
+  // Escape clears a grid selection and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
     if (!checked.size || selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
