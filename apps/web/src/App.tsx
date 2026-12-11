@@ -675,15 +675,20 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, deleteTarget, bulkDeleteItems]);
 
-  // Escape clears a grid selection, and so does leaving the page it was made on.
+  // Escape clears a grid selection and Delete opens the bulk delete confirmation. Leaving leaving the page it was made on also clears it.
   useEffect(() => {
     if (!checked.size || selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
+      else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
+        event.preventDefault();
+        openBulkDelete();
+      }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [checked, selected, deleteTarget, bulkDeleteItems]);
+  }, [checked, selected, deleteTarget, bulkDeleteItems, images, deleteRoots]);
 
   useEffect(() => { clearChecked(); }, [folder, page, search, sort, order, pageSize]);
 
