@@ -125,7 +125,6 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .inspector-row span{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:#888e9e}
 .inspector-row strong{font-size:12px;font-weight:530;color:#e1e2e9}
 .wrap-value{overflow-wrap:anywhere}
-.inspector-note{color:#898f9d;font-size:11px;line-height:1.6;margin-top:26px}
 .viewer-footer{display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid #292b34;padding:14px 26px;color:#8e93a3;font-size:11px}
 kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;border-radius:4px;padding:3px 5px}
 .divider-dot{margin:0 8px;color:#5e636f}
@@ -210,6 +209,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .image-description button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:8px;font-size:13px;font-weight:600;transition:background .15s,border-color .15s}
 .image-description button:hover:not(:disabled){background:#394066;border-color:#6671b3}
 .image-description button:disabled{opacity:.6}
+.image-upscale + .image-description { padding-top: 18px; border-top: 1px solid #343850; }
 .description-heading{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .image-description .help-button{padding:2px;background:none;border:0;color:#a6a9b7;font-weight:400}
 .image-description .help-button:hover:not(:disabled){background:none;border:0;color:#eff0fa}
@@ -235,6 +235,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.image-description button .spin{animation:none}}
 .image-upscale { margin-top: 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.upscale-heading{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .image-upscale label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .image-upscale select { padding: 6px 8px; background: #1b1e30; color: #e4e7ff; border: 1px solid #4a517c; border-radius: 8px; font-size: 13px; }
 .image-upscale button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:8px;font-size:13px;font-weight:600;transition:background .15s,border-color .15s}
