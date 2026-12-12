@@ -149,3 +149,7 @@ The repo is an npm workspace: `apps/api` (Fastify, Sharp) and `apps/web` (React,
 - [docs/COMFYUI_METADATA.md](docs/COMFYUI_METADATA.md): how the ComfyUI indicator works and its limits
 - [docs/NETWORK_ACCESS.md](docs/NETWORK_ACCESS.md), [docs/NETWORK_SHARES.md](docs/NETWORK_SHARES.md)
 - [docs/AI_DEVELOPMENT.md](docs/AI_DEVELOPMENT.md): decision and review evidence
+
+## License
+
+imgbae is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`).
