@@ -272,3 +272,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .side-sets-label{margin:14px 12px 8px}
 .side-count{margin-left:auto;color:#777b8a;font-size:11px}
 .inspector-row-last{border-bottom:0}
+.viewer-set-picker{display:flex;align-items:stretch}
+.viewer-set-picker button,.viewer-set-picker select{background:#2a2d38;border:1px solid #3a3e4b;color:#e5e6ec;font-size:12px;padding:0 12px}
+.viewer-set-picker button{display:flex;align-items:center;gap:6px;border-right:0;border-radius:8px 0 0 8px}
+.viewer-set-picker select{border-radius:0 8px 8px 0;padding:0 8px}

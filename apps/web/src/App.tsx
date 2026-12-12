@@ -185,6 +185,7 @@ export default function App() {
   const [addingToSet, setAddingToSet] = useState(false);
   const [setMessage, setSetMessage] = useState('');
   const [nextSetName, setNextSetName] = useState('Set 1');
+  const [setPaths, setSetPaths] = useState<string[]>([]);
   const [namingSet, setNamingSet] = useState(false);
   const [newSetName, setNewSetName] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -589,35 +590,43 @@ export default function App() {
   }
 
   // Creating a set asks for its name first; adding to an existing set goes straight ahead.
-  function startAddToSet() {
-    if (targetSet !== 'new') { void addCheckedToSet(); return; }
+  // The images come from the grid selection, or from the open image in the viewer.
+  function startAddToSet(paths: string[]) {
+    setSetPaths(paths);
+    if (targetSet !== 'new') { void addToSet(paths); return; }
     setNewSetName(nextSetName);
     setNamingSet(true);
   }
 
-  async function addCheckedToSet(name?: string) {
-    if (addingToSet || !checked.size) return;
+  async function addToSet(paths: string[], name?: string) {
+    if (addingToSet || !paths.length) return;
     setAddingToSet(true);
     setSetMessage('');
     try {
       const response = await fetch(targetSet === 'new' ? '/api/sets' : '/api/sets/' + encodeURIComponent(targetSet) + '/images', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paths: checkedItems.map((item) => item.path), ...(name ? { name } : {}) }),
+        body: JSON.stringify({ paths, ...(name ? { name } : {}) }),
       });
       const result = await response.json().catch(() => ({})) as Partial<ImageSet & { added: number; error: string }>;
       if (!response.ok || !result.id || !result.name) throw new Error(result.error ?? 'Unable to update the set.');
       setNamingSet(false);
       const added = result.added ?? 0;
-      const skipped = checkedItems.length - added;
-      setSetMessage((added ? 'Added ' + added + ' to ' + result.name : 'Already in ' + result.name) +
-        (added && skipped ? ' (' + skipped + ' already in set)' : ''));
+      const skipped = paths.length - added;
+      const message = (added ? 'Added ' + added + ' to ' + result.name : 'Already in ' + result.name) +
+        (added && skipped ? ' (' + skipped + ' already in set)' : '');
+      // The grid selection bar is covered while the viewer is open, so report there with a toast instead.
+      if (selected) setToast({ message }); else setSetMessage(message);
+      const joined = { id: result.id, name: result.name };
+      setDetails((current) => current && paths.includes(current.path) && !current.sets?.some((entry) => entry.id === joined.id)
+        ? { ...current, sets: [...(current.sets ?? []), joined] } : current);
       setTargetSet(result.id);
       setSets((current) => current.some((entry) => entry.id === result.id)
         ? current.map((entry) => entry.id === result.id ? { ...entry, count: result.count ?? entry.count } : entry)
         : [...current, { id: result.id!, name: result.name!, count: result.count ?? 0 }]);
       setReloadVersion((version) => version + 1);
     } catch (reason) {
-      setSetMessage(reason instanceof Error ? reason.message : 'Unable to update the set.');
+      const message = reason instanceof Error ? reason.message : 'Unable to update the set.';
+      if (selected) setToast({ message }); else setSetMessage(message);
       setNamingSet(false);
       // The chosen set may have gone away, so refresh the list.
       setReloadVersion((version) => version + 1);
@@ -765,7 +774,7 @@ export default function App() {
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (deleteTarget || bulkDeleteItems) return;
+      if (deleteTarget || bulkDeleteItems || namingSet) return;
       if (event.key === 'Escape') setSelected(null);
       if (event.target instanceof Element && event.target.closest('.metadata-viewer, .tag-editor, .note-editor')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -783,7 +792,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, deleteRoots, viewerSkip, page, totalPages]);
+  }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
   // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile.
   useEffect(() => {
@@ -980,7 +989,7 @@ export default function App() {
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
               <span className="set-picker">
-                <button type="button" onClick={startAddToSet} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
+                <button type="button" onClick={() => startAddToSet(checkedItems.map((item) => item.path))} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
                 <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
                   onChange={(event) => { setTargetSet(event.target.value); setSetMessage(''); }}>
                   <option value="new">New set</option>
@@ -1097,6 +1106,14 @@ export default function App() {
             ><Workflow size={12} strokeWidth={1.7} /> ComfyUI metadata</span>}
           </div>
           <div className="viewer-actions">
+            <span className="set-picker viewer-set-picker">
+              <button type="button" onClick={() => startAddToSet([selectedItem.path])} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
+              <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
+                onChange={(event) => setTargetSet(event.target.value)}>
+                <option value="new">New set</option>
+                {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
+              </select>
+            </span>
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
               aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
             {canDelete(selectedItem) && (
@@ -1202,8 +1219,8 @@ export default function App() {
         <div className="delete-backdrop" onClick={() => { if (!addingToSet) setNamingSet(false); }}>
           <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="new-set-title"
             onClick={(event) => event.stopPropagation()}>
-            <form className="tag-form" onSubmit={(event) => { event.preventDefault(); void addCheckedToSet(newSetName); }}>
-              <h2 id="new-set-title">New set from {checkedItems.length} {checkedItems.length === 1 ? 'image' : 'images'}</h2>
+            <form className="tag-form" onSubmit={(event) => { event.preventDefault(); void addToSet(setPaths, newSetName); }}>
+              <h2 id="new-set-title">New set from {setPaths.length} {setPaths.length === 1 ? 'image' : 'images'}</h2>
               <input autoFocus aria-label="Set name" placeholder={nextSetName} maxLength={80} value={newSetName}
                 onFocus={(event) => event.currentTarget.select()}
                 onChange={(event) => setNewSetName(event.target.value)} disabled={addingToSet} />
