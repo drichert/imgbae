@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, HelpCircle, Image as ImageIcon, Images, Search, Settings, Tag, Trash2, Workflow, X,
+  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -49,6 +49,7 @@ type ImageDetails = {
   note?: string;
 };
 type TagCount = { name: string; count: number };
+type ImageSet = { id: string; name: string; count: number };
 
 // Keep in step with foldersPerSlot in the API, which pages by gallery slot.
 const foldersPerStack = 4;
@@ -178,6 +179,10 @@ export default function App() {
   const [bulkTagRemove, setBulkTagRemove] = useState<Set<string>>(new Set());
   const [bulkTagError, setBulkTagError] = useState('');
   const [bulkTagSaving, setBulkTagSaving] = useState(false);
+  const [sets, setSets] = useState<ImageSet[]>([]);
+  const [targetSet, setTargetSet] = useState('new');
+  const [addingToSet, setAddingToSet] = useState(false);
+  const [setMessage, setSetMessage] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [knownTags, setKnownTags] = useState<TagCount[]>([]);
@@ -252,6 +257,19 @@ export default function App() {
       .catch(() => { /* Tag suggestions are optional. */ });
     return () => controller.abort();
   }, [reloadVersion, selected]);
+
+  useEffect(() => {
+    if (!checked.size) return;
+    const controller = new AbortController();
+    fetch('/api/sets', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Sets unavailable');
+        return await response.json() as { sets: ImageSet[] };
+      })
+      .then((result) => { if (!controller.signal.aborted) setSets(result.sets); })
+      .catch(() => { /* The list falls back to creating a new set. */ });
+    return () => controller.abort();
+  }, [checked.size > 0, reloadVersion]);
 
   useEffect(() => {
     const onHashChange = () => { setFolder(currentHashPath()); setSearch(''); setPage(0); setFilter(''); setSelected(null); };
@@ -494,6 +512,7 @@ export default function App() {
   }
 
   function clearChecked() {
+    setSetMessage('');
     setChecked(new Set());
     lastCheckedRef.current = null;
   }
@@ -558,6 +577,31 @@ export default function App() {
       setToast({ message: deletedCount + (deletedCount === 1 ? ' image' : ' images') + ' deleted permanently' });
     }
     setDeleting(false);
+  }
+
+  async function addCheckedToSet() {
+    if (addingToSet || !checked.size) return;
+    setAddingToSet(true);
+    setSetMessage('');
+    try {
+      const response = await fetch(targetSet === 'new' ? '/api/sets' : '/api/sets/' + encodeURIComponent(targetSet) + '/images', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: checkedItems.map((item) => item.path) }),
+      });
+      const result = await response.json().catch(() => ({})) as Partial<ImageSet & { added: number; error: string }>;
+      if (!response.ok || !result.id || !result.name) throw new Error(result.error ?? 'Unable to update the set.');
+      setSetMessage('Added ' + result.added + ' to ' + result.name);
+      setTargetSet(result.id);
+      setSets((current) => current.some((entry) => entry.id === result.id)
+        ? current.map((entry) => entry.id === result.id ? { ...entry, count: result.count ?? entry.count } : entry)
+        : [...current, { id: result.id!, name: result.name!, count: result.count ?? 0 }]);
+    } catch (reason) {
+      setSetMessage(reason instanceof Error ? reason.message : 'Unable to update the set.');
+      // The chosen set may have gone away, so refresh the list.
+      setReloadVersion((version) => version + 1);
+    } finally {
+      setAddingToSet(false);
+    }
   }
 
   function closeBulkTags() {
@@ -893,6 +937,13 @@ export default function App() {
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
+              <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
+                onChange={(event) => { setTargetSet(event.target.value); setSetMessage(''); }}>
+                <option value="new">New set</option>
+                {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
+              </select>
+              <button type="button" onClick={() => void addCheckedToSet()} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
+              {setMessage && <small role="status">{setMessage}</small>}
               {deletableChecked.length > 0 && (
                 <button type="button" className="selection-delete" onClick={openBulkDelete}><Trash2 size={14} /> Delete…</button>
               )}

@@ -14,6 +14,7 @@ Browsing is read-only by default. Features that write (tags, notes, upscaling, d
 - **Search** across all roots by filename, tags and note text.
 - **Tags**: per-image tags, bulk tagging of checked images, and click-to-search.
 - **Notes**: free text per image.
+- **Sets**: save checked images into named sets (**Add to Set** in the selection bar).
 - **Generate text** (GPU tab): captions or answers about an image from a local Ollama vision model, with a custom prompt, saved presets and advanced sampling settings.
 - **Model upscaling** (GPU tab): 4× upscaling with Real-ESRGAN ncnn Vulkan models.
 - **Opt-in deletion** of single images, restricted to allowlisted roots.
@@ -90,6 +91,10 @@ Open an image and use **Tags** in the Info tab. Type and press Enter (or separat
 **Notes** hold up to 5000 characters of free text per image. They save when you click away or press **Save note**; clearing the box removes the note. Search has a **Note text** field (case-insensitive) that combines with filename and tags.
 
 Both are stored outside your image folders and library: tags in a single JSON file (default `~/.local/share/imgbae/tags.json`, or under `XDG_DATA_HOME`) and notes in `notes.json` beside it. They are keyed by library path, so renaming or moving a file outside imgbae detaches its tags and note. Deleting an image in imgbae removes them. Back these files up if they matter to you.
+
+## Sets
+
+Check one or more tiles and use **Add to Set** in the selection bar: pick an existing set or **New set**. New sets are named `Set 1`, `Set 2`, and so on. Adding an image already in the set does nothing, and deleting an image in imgbae removes it from its sets. Sets are stored in `sets.json` beside the tags file, keyed by library path like tags and notes. Browsing a set is not built yet.
 
 ## Generate text with a local vision model
 

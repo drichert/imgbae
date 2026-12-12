@@ -3,6 +3,7 @@ import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
+import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest } from './sets.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
@@ -48,6 +49,7 @@ type ImageQuery = PathQuery & { download?: string };
 type SearchQuery = { name?: string; note?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type NoteBody = { path?: unknown; note?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
+type SetBody = { paths?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
 const defaultPageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
@@ -157,6 +159,8 @@ async function main(): Promise<void> {
   await tagStore.load();
   const noteStore = new NoteStore(join(dirname(resolveTagsFile(config)), 'notes.json'));
   await noteStore.load();
+  const setStore = new SetStore(join(dirname(resolveTagsFile(config)), 'sets.json'));
+  await setStore.load();
 
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {
@@ -199,8 +203,10 @@ async function main(): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ForbiddenPath) {
       void reply.code(403).send({ error: error.message });
-    } else if (error instanceof InvalidTags || error instanceof InvalidNote) {
+    } else if (error instanceof InvalidTags || error instanceof InvalidNote || error instanceof InvalidSet) {
       void reply.code(400).send({ error: error.message });
+    } else if (error instanceof SetNotFound) {
+      void reply.code(404).send({ error: error.message });
     } else if (error instanceof UpscaleRejected) {
       void reply.code(error.statusCode).send({ error: error.message });
     } else if (error instanceof DeleteRejected) {
@@ -403,6 +409,31 @@ async function main(): Promise<void> {
     const note = normalizeNote(body.note);
     await noteStore.set(path, note);
     return { path, note };
+  });
+
+  // Every path must name an existing library image in its canonical form.
+  async function setPaths(raw: unknown): Promise<string[]> {
+    if (!Array.isArray(raw) || !raw.length || raw.length > maxPathsPerRequest || raw.some((path) => typeof path !== 'string')) {
+      throw new InvalidSet('Choose between 1 and ' + maxPathsPerRequest + ' images.');
+    }
+    const paths = [...new Set(raw as string[])];
+    await mapLimited(paths, 8, async (path) => {
+      const { root, file } = await imageFile(path);
+      if (publicPath(root, file) !== path) throw new ForbiddenPath('Non-canonical image path');
+    });
+    return paths;
+  }
+
+  app.get('/api/sets', async () => ({ sets: setStore.list() }));
+
+  app.post<{ Body: SetBody }>('/api/sets', async (request, reply) => {
+    const { id, name, paths } = await setStore.create(await setPaths(request.body?.paths));
+    return reply.code(201).send({ id, name, count: paths.length, added: paths.length });
+  });
+
+  app.post<{ Params: { id: string }; Body: SetBody }>('/api/sets/:id/images', async (request) => {
+    const { set, added } = await setStore.add(request.params.id, await setPaths(request.body?.paths));
+    return { id: set.id, name: set.name, count: set.paths.length, added };
   });
 
   // Searches walk the folders and look only at names and the tag file; image contents are never read.
@@ -678,6 +709,7 @@ async function main(): Promise<void> {
     metadataCache.clear();
     await tagStore.remove(body.path);
     await noteStore.remove(body.path);
+    await setStore.remove(body.path);
     return { deleted: true, path: body.path };
   });
 

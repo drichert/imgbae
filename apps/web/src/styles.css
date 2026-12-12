@@ -264,3 +264,5 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .bulk-tag-heading{margin:16px 0 8px!important}
 .tag-chip-removed{opacity:.5;text-decoration:line-through;border-color:#ba6470}
 .delete-dialog .tag-form h2{margin-bottom:14px}
+.selection-bar select{background:#2a2d38;border:1px solid #3a3e4b;color:#e5e6ec;border-radius:8px;padding:7px 8px;font-size:12px}
+.selection-bar small{color:#9ea1ae}
