@@ -27,6 +27,16 @@ The user-facing product should become useful **before** any advanced processing 
 - [ ] Metadata edit and selective/batch stripping via ExifTool
 - [ ] Batch-job queue, cancellation, progress, and overwrite policies
 
+## 3b. Organization and search
+- [x] Multiple named library roots with JSON configuration
+- [x] Library-wide search by filename
+- [x] Per-image tags with tag search, and bulk tagging of selected images
+- [x] Per-image notes, searchable by note text
+- [x] Multi-select in the grid
+- [x] Sets: save checked images into named sets, browse a set from the left nav, step through it in the viewer, and list an image's sets in the Info tab
+- [ ] Remove images from a set, rename and delete sets
+- [ ] Reorder images within a set
+
 ## 4. Image conversion and resizing
 - [ ] ImageMagick conversion between supported formats
 - [ ] Conventional resize, resample and quality controls
@@ -34,6 +44,7 @@ The user-facing product should become useful **before** any advanced processing 
 
 ## 5. AI upscaling
 - [x] Selectable model registry (e.g., Real-ESRGAN-compatible models, 4× UltraSharp, NMKD Siax), via the `models` folder of `realesrgan-ncnn-vulkan`
+- [x] Local vision-model text generation (Ollama) with custom prompt, presets and sampling settings, with a VRAM check before running
 - [ ] GPU autodetection, compatible inference backend selection and CPU fallback
 - [ ] VRAM-aware tiling, progress and cancellation
 - [ ] Keep processing device independent of storage location
