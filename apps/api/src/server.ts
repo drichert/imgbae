@@ -215,10 +215,33 @@ async function main(): Promise<void> {
   });
 
   const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
+  const ollamaUrl = 'http://127.0.0.1:11434';
+  // Installed Ollama models that report the "vision" capability; empty when Ollama is unreachable.
+  async function listVisionModels(): Promise<string[]> {
+    const signal = AbortSignal.timeout(3_000);
+    const tags = await (await fetch(ollamaUrl + '/api/tags', { signal })).json();
+    const names: string[] = isObject(tags) && Array.isArray(tags.models)
+      ? tags.models.flatMap((entry: unknown) => isObject(entry) && typeof entry.name === 'string' ? [entry.name] : [])
+      : [];
+    const vision = await Promise.all(names.map(async (name) => {
+      const response = await fetch(ollamaUrl + '/api/show', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name }),
+      });
+      const info = await response.json();
+      return isObject(info) && Array.isArray(info.capabilities) && info.capabilities.includes('vision') ? [name] : [];
+    }));
+    return vision.flat().sort(compareNames);
+  }
   app.get('/api/health', async () => ({ ok: true }));
   app.get('/api/capabilities', async (request) => ({
     deleteRoots: [...deleteRoots],
-    vision: { model: visionModel },
+    vision: {
+      model: visionModel,
+      models: await listVisionModels().catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not list Ollama vision models');
+        return [];
+      }),
+    },
     upscale: upscaleBinary
       ? { scale: upscaleScale, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
         request.log.warn({ err: cause }, 'Could not list upscale models');
@@ -482,6 +505,15 @@ async function main(): Promise<void> {
       }
       sampling[name] = integerSamplingOptions.has(name) ? Math.round(value) : value;
     }
+    let model = visionModel;
+    if (body.model !== undefined && body.model !== null && body.model !== '') {
+      if (typeof body.model !== 'string') return reply.code(400).send({ error: 'Choose a model.' });
+      if (body.model !== visionModel) {
+        const installed = await listVisionModels().catch((): string[] => []);
+        if (!installed.includes(body.model)) return reply.code(400).send({ error: 'That vision model is not installed in Ollama.' });
+      }
+      model = body.model;
+    }
     const { file } = await imageFile(request.query.path);
     if (describing) return reply.code(429).send({ error: 'Another description is running. Try again shortly.' });
     describing = true;
@@ -498,11 +530,11 @@ async function main(): Promise<void> {
       // Stay below the reverse proxy's read timeout (300s in the nginx config) so the client gets JSON, not an HTML 504.
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(280_000)]);
       try {
-        const response = await fetch('http://127.0.0.1:11434/api/chat', {
+        const response = await fetch(ollamaUrl + '/api/chat', {
           method: 'POST', redirect: 'error', signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: visionModel, stream: false, think: false,
+            model, stream: false, think: false,
             messages: [{
               role: 'user',
               content: prompt || defaultPrompt,
@@ -511,13 +543,13 @@ async function main(): Promise<void> {
             options: { num_predict: defaultNumPredict, ...sampling },
           }),
         });
-        if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + visionModel });
+        if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + model });
         if (!response.ok) return reply.code(502).send({ error: 'Ollama could not describe this image. Check that the configured model supports vision.' });
         const result = await response.json();
         const message = isObject(result) ? result.message : null;
         const description = isObject(message) && typeof message.content === 'string' && message.content.trim();
         if (!description) return reply.code(502).send({ error: 'Ollama returned an empty description.' });
-        return { description, model: visionModel, truncated: isObject(result) && result.done_reason === 'length' };
+        return { description, model, truncated: isObject(result) && result.done_reason === 'length' };
       } catch {
         if (controller.signal.aborted) return;
         if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate text. Try a lower Max tokens.' });
