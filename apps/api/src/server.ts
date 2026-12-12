@@ -5,6 +5,7 @@ import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
+import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
 import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
@@ -216,6 +217,34 @@ async function main(): Promise<void> {
 
   const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
   const ollamaUrl = 'http://127.0.0.1:11434';
+  const ollamaGet = async (path: string): Promise<unknown> => (await fetch(ollamaUrl + path, { signal: AbortSignal.timeout(3_000) })).json();
+  const ollamaEntries = (data: unknown): Record<string, unknown>[] =>
+    isObject(data) && Array.isArray(data.models) ? data.models.filter(isObject) : [];
+  // Text generation must not silently fall back to the CPU, which is far too slow: confirm the model fits in free VRAM first.
+  // Returns an error message, or null when it is fine to proceed (including when GPU memory can't be read).
+  async function gpuShortfall(model: string): Promise<string | null> {
+    const freeBytes = await freeGpuBytes();
+    if (freeBytes === null) return null;
+    const [tags, running] = await Promise.all([ollamaGet('/api/tags'), ollamaGet('/api/ps')]);
+    const sizeOf = (entry: Record<string, unknown>, key: string) => typeof entry[key] === 'number' ? entry[key] : 0;
+    let loaded: LoadedModel | null = null;
+    let otherVramBytes = 0;
+    for (const entry of ollamaEntries(running)) {
+      if (entry.name === model) loaded = { size: sizeOf(entry, 'size'), sizeVram: sizeOf(entry, 'size_vram') };
+      else otherVramBytes += sizeOf(entry, 'size_vram');
+    }
+    const installed = ollamaEntries(tags).find((entry) => entry.name === model);
+    const verdict = judgeGpuFit({ name: model, neededBytes: estimateLoadedBytes(installed ? sizeOf(installed, 'size') : 0), loaded }, freeBytes, otherVramBytes);
+    if (!verdict.ok) return verdict.message;
+    // Reload a model that was loaded onto the CPU while the GPU was busy, so it lands on the GPU now.
+    if (verdict.unload) {
+      await fetch(ollamaUrl + '/api/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ model, keep_alive: 0 }),
+      });
+    }
+    return null;
+  }
   // Installed Ollama models that report the "vision" capability; empty when Ollama is unreachable.
   async function listVisionModels(): Promise<string[]> {
     const signal = AbortSignal.timeout(3_000);
@@ -521,6 +550,11 @@ async function main(): Promise<void> {
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
     try {
+      const shortfall = await gpuShortfall(model).catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not check GPU memory for text generation');
+        return null;
+      });
+      if (shortfall) return reply.code(503).send({ error: shortfall });
       const preview = await sharp(file, { animated: false })
         .rotate()
         .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
