@@ -68,7 +68,7 @@ When upgrading an existing deployment, update its exported configuration variabl
 
 Run Ollama on the same machine as the imgbae API and install the default vision model with `ollama pull qwen3-vl:4b`. To use a different installed vision model, set `IMGBAE_VISION_MODEL` in the API environment and restart imgbae.
 
-Open an image and click **Generate text** in the inspector (the **?** button names the vision model in use). Optionally enter a prompt (blank uses the Settings length and style) and open **Show advanced** to tune temperature, top-K, top-P, repeat penalty and max tokens; each has its own help text. The API sends an oriented JPEG preview (up to 1280 px on each side) to Ollama at `127.0.0.1:11434`. Animated and multipage images use the first frame or page. Use **Settings** to choose the description length (short, medium or long) and style (plain, detailed or keywords); if a description hits the length limit, imgbae says so and you can pick a longer length. The caption stays in the open viewer and the original file is untouched.
+Open an image and click **Generate text** in the inspector (the **?** button names the vision model in use). Optionally enter a prompt (blank gives a general description) and open **Show advanced** to tune temperature, top-K, top-P, repeat penalty and max tokens; each has its own help text. The API sends an oriented JPEG preview (up to 1280 px on each side) to Ollama at `127.0.0.1:11434`. Animated and multipage images use the first frame or page. If the text hits the max-token limit, imgbae says so; thinking models spend tokens reasoning first, so keep the limit generous (default 2048). The caption stays in the open viewer and the original file is untouched.
 
 ### Model-based upscaling
 

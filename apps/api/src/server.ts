@@ -456,25 +456,19 @@ async function main(): Promise<void> {
     };
   });
 
-  const descriptionLengths = {
-    short: { sentences: 'Use at most two sentences.', keywords: 'Use at most 8 keywords.', tokens: 256 },
-    medium: { sentences: 'Use three to five sentences in a single paragraph.', keywords: 'Use 8 to 15 keywords.', tokens: 512 },
-    long: { sentences: 'Use six to ten sentences in at most two paragraphs.', keywords: 'Use 15 to 25 keywords.', tokens: 1024 },
-  } as const;
-  const descriptionStyles = {
-    plain: 'Write plainly and factually, covering the main subject, composition, colors and style.',
-    detailed: 'Write in precise, factual prose covering the subject, setting, composition, lighting, colors, art style and any visible text.',
-    tags: 'Do not write sentences. Write only a comma-separated list of concise descriptive keywords.',
-  } as const;
-  const descriptionRules = 'Start directly with the content, without phrases like "This image shows". ' +
+  // Thinking models spend part of num_predict on reasoning, so the default must leave room for the answer.
+  const defaultPrompt = 'Describe this image in three to five sentences in a single paragraph. ' +
+    'Write plainly and factually, covering the main subject, composition, colors and style. ' +
+    'Start directly with the content, without phrases like "This image shows". ' +
     'Do not use markdown, headings, or speculation about intent, and do not repeat yourself.';
+  const defaultNumPredict = 2048;
   const samplingLimits = {
-    temperature: [0, 2], top_k: [0, 1000], top_p: [0, 1], repeat_penalty: [0, 2], num_predict: [1, 4096],
+    temperature: [0, 2], top_k: [0, 1000], top_p: [0, 1], repeat_penalty: [0, 2], num_predict: [1, 8192],
   } as const;
   const integerSamplingOptions = new Set(['top_k', 'num_predict']);
   const maxPromptLength = 2000;
   let describing = false;
-  app.post<{ Querystring: PathQuery & { length?: string; style?: string } }>('/api/description', async (request, reply) => {
+  app.post<{ Querystring: PathQuery }>('/api/description', async (request, reply) => {
     const body = isObject(request.body) ? request.body : {};
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     if (prompt.length > maxPromptLength) return reply.code(400).send({ error: 'Prompt is too long.' });
@@ -489,8 +483,6 @@ async function main(): Promise<void> {
       sampling[name] = integerSamplingOptions.has(name) ? Math.round(value) : value;
     }
     const { file } = await imageFile(request.query.path);
-    const length = descriptionLengths[request.query.length as keyof typeof descriptionLengths] ?? descriptionLengths.short;
-    const style = descriptionStyles[request.query.style as keyof typeof descriptionStyles] ?? descriptionStyles.plain;
     if (describing) return reply.code(429).send({ error: 'Another description is running. Try again shortly.' });
     describing = true;
     const controller = new AbortController();
@@ -512,10 +504,10 @@ async function main(): Promise<void> {
             model: visionModel, stream: false, think: false,
             messages: [{
               role: 'user',
-              content: prompt || ['Describe this image.', style, style === descriptionStyles.tags ? length.keywords : length.sentences, descriptionRules].filter(Boolean).join(' '),
+              content: prompt || defaultPrompt,
               images: [preview.toString('base64')],
             }],
-            options: { num_predict: length.tokens, ...sampling },
+            options: { num_predict: defaultNumPredict, ...sampling },
           }),
         });
         if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + visionModel });

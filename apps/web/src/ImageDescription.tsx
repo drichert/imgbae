@@ -10,12 +10,12 @@ const params = [
     help: 'Nucleus sampling: choose from the smallest set of tokens whose combined probability reaches P. Lower is more conservative; 1.0 disables it.' },
   { key: 'repeat_penalty', label: 'Repeat penalty', initial: '1.1', step: '0.05', range: '1.0–1.5 (1.0 = off)',
     help: 'Discourages reusing tokens that already appeared. Raise it if the text loops or repeats itself; too high makes the wording odd.' },
-  { key: 'num_predict', label: 'Max tokens', initial: '', step: '1', range: '64–2048',
-    help: 'Upper limit on generated length (a token is roughly ¾ of a word). Leave blank to use the length chosen in Settings.' },
+  { key: 'num_predict', label: 'Max tokens', initial: '2048', step: '1', range: '256–4096',
+    help: 'Upper limit on generated length (a token is roughly ¾ of a word). Thinking models spend tokens reasoning before they answer, so a low limit can produce an empty response.' },
 ] as const;
 type ParamKey = typeof params[number]['key'];
 
-export default function ImageDescription({ url, options, model }: { url: string; options: string; model: string }) {
+export default function ImageDescription({ url, model }: { url: string; model: string }) {
   const pending = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ description: string; model: string; truncated?: boolean } | null>(null);
@@ -43,7 +43,7 @@ export default function ImageDescription({ url, options, model }: { url: string;
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(url + options, {
+      const response = await fetch(url, {
         method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, options: sampling }),
@@ -67,12 +67,12 @@ export default function ImageDescription({ url, options, model }: { url: string;
     </div>
     {helpOpen && <p className="description-help">
       Uses the {model || 'configured'} vision-language (VL) model, running locally in Ollama, to generate text based on this image.
-      Write a prompt to ask for something specific; leave it blank to get a description using the length and style from Settings.
+      Write a prompt to ask for something specific; leave it blank for a general description.
     </p>}
     <label className="description-prompt">
       Prompt
       <textarea rows={3} maxLength={2000} value={prompt} onChange={(event) => setPrompt(event.target.value)}
-        placeholder="Leave blank to describe the image using the Settings length and style" />
+        placeholder="Leave blank for a general description of the image" />
     </label>
     <button type="button" className="description-toggle" aria-expanded={advancedOpen}
       onClick={() => setAdvancedOpen((open) => !open)}>{advancedOpen ? 'Hide advanced' : 'Show advanced'}</button>
@@ -81,7 +81,6 @@ export default function ImageDescription({ url, options, model }: { url: string;
         <div className="description-param-row">
           <label htmlFor={'gen-' + key}>{label}</label>
           <input id={'gen-' + key} type="number" inputMode="decimal" step={step} value={values[key]}
-            placeholder={key === 'num_predict' ? 'auto' : undefined}
             onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} />
           <button type="button" className="help-button" aria-label={'About ' + label} aria-expanded={paramHelp === key}
             onClick={() => setParamHelp((open) => open === key ? null : key)}><HelpCircle size={14} aria-hidden="true" /></button>
@@ -99,7 +98,7 @@ export default function ImageDescription({ url, options, model }: { url: string;
     </button>
     <div aria-live="polite">
       {error && <p>{error}</p>}
-      {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens or choose a longer length in Settings and regenerate.</p>}<small>{result.model}</small></>}
+      {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small></>}
     </div>
   </section>;
 }
