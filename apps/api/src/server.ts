@@ -3,6 +3,7 @@ import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
+import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest, normalizeSetName } from './sets.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
@@ -45,9 +46,10 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = { name?: string; note?: string; page?: string; pageSize?: string; tag?: string | string[] };
+type SearchQuery = { name?: string; note?: string; set?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type NoteBody = { path?: unknown; note?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
+type SetBody = { paths?: unknown; name?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
 const defaultPageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
@@ -157,6 +159,8 @@ async function main(): Promise<void> {
   await tagStore.load();
   const noteStore = new NoteStore(join(dirname(resolveTagsFile(config)), 'notes.json'));
   await noteStore.load();
+  const setStore = new SetStore(join(dirname(resolveTagsFile(config)), 'sets.json'));
+  await setStore.load();
 
   async function resolveSafe(input: string | undefined = '') {
     if (typeof input !== 'string' || input.length > 4096 || input.includes('\0')) {
@@ -199,8 +203,10 @@ async function main(): Promise<void> {
     const code = (error as NodeJS.ErrnoException).code;
     if (error instanceof ForbiddenPath) {
       void reply.code(403).send({ error: error.message });
-    } else if (error instanceof InvalidTags || error instanceof InvalidNote) {
+    } else if (error instanceof InvalidTags || error instanceof InvalidNote || error instanceof InvalidSet) {
       void reply.code(400).send({ error: error.message });
+    } else if (error instanceof SetNotFound) {
+      void reply.code(404).send({ error: error.message });
     } else if (error instanceof UpscaleRejected) {
       void reply.code(error.statusCode).send({ error: error.message });
     } else if (error instanceof DeleteRejected) {
@@ -405,6 +411,33 @@ async function main(): Promise<void> {
     return { path, note };
   });
 
+  // Every path must name an existing library image in its canonical form.
+  async function setPaths(raw: unknown): Promise<string[]> {
+    if (!Array.isArray(raw) || !raw.length || raw.length > maxPathsPerRequest || raw.some((path) => typeof path !== 'string')) {
+      throw new InvalidSet('Choose between 1 and ' + maxPathsPerRequest + ' images.');
+    }
+    const paths = [...new Set(raw as string[])];
+    await mapLimited(paths, 8, async (path) => {
+      const { root, file } = await imageFile(path);
+      if (publicPath(root, file) !== path) throw new ForbiddenPath('Non-canonical image path');
+    });
+    return paths;
+  }
+
+  app.get('/api/sets', async () => ({ sets: setStore.list(), nextName: setStore.nextName() }));
+
+  app.post<{ Body: SetBody }>('/api/sets', async (request, reply) => {
+    const name = normalizeSetName(request.body?.name);
+    const created = await setStore.create(await setPaths(request.body?.paths), name);
+    const { id, paths } = created;
+    return reply.code(201).send({ id, name: created.name, count: paths.length, added: paths.length });
+  });
+
+  app.post<{ Params: { id: string }; Body: SetBody }>('/api/sets/:id/images', async (request) => {
+    const { set, added } = await setStore.add(request.params.id, await setPaths(request.body?.paths));
+    return { id: set.id, name: set.name, count: set.paths.length, added };
+  });
+
   // Searches walk the folders and look only at names and the tag file; image contents are never read.
   app.get<{ Querystring: SearchQuery }>('/api/search', async (request, reply) => {
     const rawName = request.query.name;
@@ -422,9 +455,12 @@ async function main(): Promise<void> {
     } catch {
       tagsInvalid = true;
     }
-    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length)) {
+    const rawSet = request.query.set;
+    if (rawSet !== undefined && typeof rawSet !== 'string') return reply.code(400).send({ error: 'Invalid set.' });
+    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length && !rawSet)) {
       return reply.code(400).send({ error: 'Enter a filename, note text or valid tags.' });
     }
+    const setPaths = rawSet ? new Set(setStore.get(rawSet).paths) : null;
     const taggedPaths = requestedTags.length ? tagStore.matching(requestedTags) : null;
     const notedPaths = noteFilter ? noteStore.matching(noteFilter) : null;
 
@@ -455,6 +491,7 @@ async function main(): Promise<void> {
           const path = publicPath(root, file);
           if (taggedPaths && !taggedPaths.has(path)) continue;
           if (notedPaths && !notedPaths.has(path)) continue;
+          if (setPaths && !setPaths.has(path)) continue;
           try {
             const stat = await lstat(file);
             if (!stat.isFile() || await realpath(file) !== file) continue;
@@ -499,6 +536,7 @@ async function main(): Promise<void> {
       path: publicPath(root, file),
       tags: tagStore.get(publicPath(root, file)),
       note: noteStore.get(publicPath(root, file)),
+      sets: setStore.containing(publicPath(root, file)),
       name: file.split(sep).pop(),
       size: stat.size, modifiedAt: stat.mtime.toISOString(),
       width: metadata.autoOrient.width ?? null, height: metadata.autoOrient.height ?? null,
@@ -678,6 +716,7 @@ async function main(): Promise<void> {
     metadataCache.clear();
     await tagStore.remove(body.path);
     await noteStore.remove(body.path);
+    await setStore.remove(body.path);
     return { deleted: true, path: body.path };
   });
 
