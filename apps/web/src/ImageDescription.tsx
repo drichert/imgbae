@@ -220,10 +220,10 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     <div aria-live="polite">
       {error && <p className="description-error" role="alert">{error}</p>}
       {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small>
-        <button type="button" disabled={saveState !== 'idle'} onClick={saveResult}>
-          {saveState === 'saving' ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
-          {saveState === 'saved' ? 'Saved' : 'Save text and settings'}
-        </button></>}
+        <div><button type="button" className="help-button" disabled={saveState !== 'idle'} onClick={saveResult}
+          title={saveState === 'saved' ? 'Saved' : 'Save result'} aria-label={saveState === 'saved' ? 'Saved' : 'Save result'}>
+          {saveState === 'saving' ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+        </button></div></>}
     </div>
   </section>;
 }
