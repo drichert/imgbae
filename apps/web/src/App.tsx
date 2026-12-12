@@ -183,6 +183,9 @@ export default function App() {
   const [targetSet, setTargetSet] = useState('new');
   const [addingToSet, setAddingToSet] = useState(false);
   const [setMessage, setSetMessage] = useState('');
+  const [nextSetName, setNextSetName] = useState('Set 1');
+  const [namingSet, setNamingSet] = useState(false);
+  const [newSetName, setNewSetName] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [reloadVersion, setReloadVersion] = useState(0);
   const [knownTags, setKnownTags] = useState<TagCount[]>([]);
@@ -264,9 +267,9 @@ export default function App() {
     fetch('/api/sets', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Sets unavailable');
-        return await response.json() as { sets: ImageSet[] };
+        return await response.json() as { sets: ImageSet[]; nextName: string };
       })
-      .then((result) => { if (!controller.signal.aborted) setSets(result.sets); })
+      .then((result) => { if (!controller.signal.aborted) { setSets(result.sets); setNextSetName(result.nextName); } })
       .catch(() => { /* The list falls back to creating a new set. */ });
     return () => controller.abort();
   }, [checked.size > 0, reloadVersion]);
@@ -579,24 +582,34 @@ export default function App() {
     setDeleting(false);
   }
 
-  async function addCheckedToSet() {
+  // Creating a set asks for its name first; adding to an existing set goes straight ahead.
+  function startAddToSet() {
+    if (targetSet !== 'new') { void addCheckedToSet(); return; }
+    setNewSetName(nextSetName);
+    setNamingSet(true);
+  }
+
+  async function addCheckedToSet(name?: string) {
     if (addingToSet || !checked.size) return;
     setAddingToSet(true);
     setSetMessage('');
     try {
       const response = await fetch(targetSet === 'new' ? '/api/sets' : '/api/sets/' + encodeURIComponent(targetSet) + '/images', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paths: checkedItems.map((item) => item.path) }),
+        body: JSON.stringify({ paths: checkedItems.map((item) => item.path), ...(name ? { name } : {}) }),
       });
       const result = await response.json().catch(() => ({})) as Partial<ImageSet & { added: number; error: string }>;
       if (!response.ok || !result.id || !result.name) throw new Error(result.error ?? 'Unable to update the set.');
+      setNamingSet(false);
       setSetMessage('Added ' + result.added + ' to ' + result.name);
       setTargetSet(result.id);
       setSets((current) => current.some((entry) => entry.id === result.id)
         ? current.map((entry) => entry.id === result.id ? { ...entry, count: result.count ?? entry.count } : entry)
         : [...current, { id: result.id!, name: result.name!, count: result.count ?? 0 }]);
+      setReloadVersion((version) => version + 1);
     } catch (reason) {
       setSetMessage(reason instanceof Error ? reason.message : 'Unable to update the set.');
+      setNamingSet(false);
       // The chosen set may have gone away, so refresh the list.
       setReloadVersion((version) => version + 1);
     } finally {
@@ -723,6 +736,15 @@ export default function App() {
   }, [deleteTarget, bulkDeleteItems, deleting]);
 
   useEffect(() => {
+    if (!namingSet) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !addingToSet) setNamingSet(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [namingSet, addingToSet]);
+
+  useEffect(() => {
     if (!bulkTagging) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeBulkTags();
@@ -778,7 +800,7 @@ export default function App() {
 
   // Escape clears a grid selection and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
-    if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging) return;
+    if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
       else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
@@ -789,7 +811,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [checked, selected, deleteTarget, bulkDeleteItems, bulkTagging, images, deleteRoots]);
+  }, [checked, selected, deleteTarget, bulkDeleteItems, bulkTagging, namingSet, images, deleteRoots]);
 
   useEffect(() => { clearChecked(); }, [folder, page, search, sort, order, pageSize]);
 
@@ -938,7 +960,7 @@ export default function App() {
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
               <span className="set-picker">
-                <button type="button" onClick={() => void addCheckedToSet()} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
+                <button type="button" onClick={startAddToSet} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
                 <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
                   onChange={(event) => { setTargetSet(event.target.value); setSetMessage(''); }}>
                   <option value="new">New set</option>
@@ -1135,6 +1157,24 @@ export default function App() {
           <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
+
+      {namingSet && (
+        <div className="delete-backdrop" onClick={() => { if (!addingToSet) setNamingSet(false); }}>
+          <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="new-set-title"
+            onClick={(event) => event.stopPropagation()}>
+            <form className="tag-form" onSubmit={(event) => { event.preventDefault(); void addCheckedToSet(newSetName); }}>
+              <h2 id="new-set-title">New set from {checkedItems.length} {checkedItems.length === 1 ? 'image' : 'images'}</h2>
+              <input autoFocus aria-label="Set name" placeholder={nextSetName} maxLength={80} value={newSetName}
+                onFocus={(event) => event.currentTarget.select()}
+                onChange={(event) => setNewSetName(event.target.value)} disabled={addingToSet} />
+              <div className="delete-actions">
+                <button type="button" onClick={() => setNamingSet(false)} disabled={addingToSet}>Cancel</button>
+                <button type="submit" disabled={addingToSet}>{addingToSet ? 'Creating…' : 'Create set'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {bulkTagging && (
         <div className="delete-backdrop" onClick={closeBulkTags}>

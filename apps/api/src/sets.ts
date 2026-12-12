@@ -3,9 +3,21 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 export const maxPathsPerRequest = 5000;
+export const maxSetNameLength = 80;
 
 export class InvalidSet extends Error {}
 export class SetNotFound extends Error {}
+
+// Names are stored trimmed with single spaces; blank means "name it automatically".
+export function normalizeSetName(raw: unknown): string {
+  if (raw === undefined) return '';
+  if (typeof raw !== 'string') throw new InvalidSet('A set name must be text.');
+  const name = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (name.length > maxSetNameLength || /[\u0000-\u001f\u007f]/.test(name)) {
+    throw new InvalidSet('Set names can be up to ' + maxSetNameLength + ' characters.');
+  }
+  return name;
+}
 
 export type ImageSet = { id: string; name: string; paths: string[] };
 
@@ -42,7 +54,7 @@ export class SetStore {
   }
 
   // New sets are named "Set N", one past the highest N already in use.
-  private nextName(sets: Map<string, ImageSet>): string {
+  nextName(sets: Map<string, ImageSet> = this.sets): string {
     let highest = 0;
     for (const { name } of sets.values()) {
       const match = /^Set (\d+)$/.exec(name);
@@ -51,10 +63,10 @@ export class SetStore {
     return 'Set ' + (highest + 1);
   }
 
-  create(paths: string[]): Promise<ImageSet> {
+  create(paths: string[], name = ''): Promise<ImageSet> {
     let created!: ImageSet;
     return this.change((sets) => {
-      created = { id: randomUUID(), name: this.nextName(sets), paths: [...new Set(paths)] };
+      created = { id: randomUUID(), name: name || this.nextName(sets), paths: [...new Set(paths)] };
       sets.set(created.id, created);
     }).then(() => created);
   }

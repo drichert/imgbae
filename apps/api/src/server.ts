@@ -3,7 +3,7 @@ import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
-import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest } from './sets.js';
+import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest, normalizeSetName } from './sets.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
@@ -49,7 +49,7 @@ type ImageQuery = PathQuery & { download?: string };
 type SearchQuery = { name?: string; note?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type NoteBody = { path?: unknown; note?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
-type SetBody = { paths?: unknown };
+type SetBody = { paths?: unknown; name?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
 const defaultPageSize = 96;
 // The gallery stacks this many folders in the space of one image; keep in step with App.tsx.
@@ -424,11 +424,13 @@ async function main(): Promise<void> {
     return paths;
   }
 
-  app.get('/api/sets', async () => ({ sets: setStore.list() }));
+  app.get('/api/sets', async () => ({ sets: setStore.list(), nextName: setStore.nextName() }));
 
   app.post<{ Body: SetBody }>('/api/sets', async (request, reply) => {
-    const { id, name, paths } = await setStore.create(await setPaths(request.body?.paths));
-    return reply.code(201).send({ id, name, count: paths.length, added: paths.length });
+    const name = normalizeSetName(request.body?.name);
+    const created = await setStore.create(await setPaths(request.body?.paths), name);
+    const { id, paths } = created;
+    return reply.code(201).send({ id, name: created.name, count: paths.length, added: paths.length });
   });
 
   app.post<{ Params: { id: string }; Body: SetBody }>('/api/sets/:id/images', async (request) => {
