@@ -184,7 +184,6 @@ export default function App() {
   const [addingToSet, setAddingToSet] = useState(false);
   const [setMessage, setSetMessage] = useState('');
   const [nextSetName, setNextSetName] = useState('Set 1');
-  const [pickedSet, setPickedSet] = useState('');
   const [namingSet, setNamingSet] = useState(false);
   const [newSetName, setNewSetName] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -263,6 +262,7 @@ export default function App() {
   }, [reloadVersion, selected]);
 
   useEffect(() => {
+    if (!checked.size) return;
     const controller = new AbortController();
     fetch('/api/sets', { signal: controller.signal })
       .then(async (response) => {
@@ -272,7 +272,7 @@ export default function App() {
       .then((result) => { if (!controller.signal.aborted) { setSets(result.sets); setNextSetName(result.nextName); } })
       .catch(() => { /* The list falls back to creating a new set. */ });
     return () => controller.abort();
-  }, [reloadVersion]);
+  }, [checked.size > 0, reloadVersion]);
 
   useEffect(() => {
     const onHashChange = () => { setFolder(currentHashPath()); setSearch(''); setPage(0); setFilter(''); setSelected(null); };
@@ -580,25 +580,6 @@ export default function App() {
       setToast({ message: deletedCount + (deletedCount === 1 ? ' image' : ' images') + ' deleted permanently' });
     }
     setDeleting(false);
-  }
-
-  // Adds the set's images that are on this page to the selection; checks are per page, so others can't be selected.
-  async function selectFromSet() {
-    const id = sets.some((entry) => entry.id === pickedSet) ? pickedSet : sets[0]?.id;
-    if (!id) return;
-    try {
-      const response = await fetch('/api/sets/' + encodeURIComponent(id));
-      const result = await response.json().catch(() => ({})) as { name?: string; paths?: string[]; error?: string };
-      if (!response.ok || !result.paths) throw new Error(result.error ?? 'Unable to read the set.');
-      const members = new Set(result.paths);
-      const here = images.filter((item) => members.has(item.path)).map((item) => item.path);
-      setChecked((current) => new Set([...current, ...here]));
-      setSetMessage(here.length === members.size ? 'Selected ' + here.length + ' from ' + result.name
-        : 'Selected ' + here.length + ' of ' + members.size + ' from ' + result.name + ' (the rest are not on this page)');
-    } catch (reason) {
-      setSetMessage(reason instanceof Error ? reason.message : 'Unable to read the set.');
-      setReloadVersion((version) => version + 1);
-    }
   }
 
   // Creating a set asks for its name first; adding to an existing set goes straight ahead.
@@ -975,18 +956,8 @@ export default function App() {
             <span className="counter">{browse ? browse.total.toLocaleString() + (search ? ' matches' : ' entries') + ' · ' + imageCount + ' images on page' : search ? 'Searching library' : 'Loading library'}</span>
           </div>
 
-          {(checked.size > 0 || sets.length > 0) && (
+          {checked.size > 0 && (
             <div className="selection-bar" role="region" aria-label="Selected images">
-              {sets.length > 0 && (
-                <span className="set-picker">
-                  <button type="button" onClick={() => void selectFromSet()}>Select from Set</button>
-                  <select aria-label="Set to select from" value={sets.some((entry) => entry.id === pickedSet) ? pickedSet : sets[0].id}
-                    onChange={(event) => setPickedSet(event.target.value)}>
-                    {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
-                  </select>
-                </span>
-              )}
-              {checked.size > 0 && <>
               <span>{checked.size} selected{deletableChecked.length < checked.size && ' (' + deletableChecked.length + ' deletable)'}</span>
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
@@ -999,11 +970,10 @@ export default function App() {
                   {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
                 </select>
               </span>
+              {setMessage && <small role="status">{setMessage}</small>}
               {deletableChecked.length > 0 && (
                 <button type="button" className="selection-delete" onClick={openBulkDelete}><Trash2 size={14} /> Delete…</button>
               )}
-              </>}
-              {setMessage && <small role="status">{setMessage}</small>}
             </div>
           )}
 

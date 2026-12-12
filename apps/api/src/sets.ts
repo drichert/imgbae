@@ -53,12 +53,6 @@ export class SetStore {
     return [...this.sets.values()].map(({ id, name, paths }) => ({ id, name, count: paths.length }));
   }
 
-  get(id: string): ImageSet {
-    const set = this.sets.get(id);
-    if (!set) throw new SetNotFound('That set no longer exists.');
-    return set;
-  }
-
   // New sets are named "Set N", one past the highest N already in use.
   nextName(sets: Map<string, ImageSet> = this.sets): string {
     let highest = 0;
