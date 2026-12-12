@@ -20,6 +20,8 @@ test('creates numbered sets, adds images and persists them', async (t) => {
 
   assert.deepEqual(store.get(first.id).paths, ['Photos/a.png']);
   assert.throws(() => store.get('missing'), SetNotFound);
+  assert.deepEqual(store.containing('Photos/a.png'), [{ id: first.id, name: 'Set 1' }]);
+  assert.deepEqual(store.containing('Photos/zzz.png'), []);
   const { added } = await store.add(first.id, ['Photos/a.png', 'Photos/c.png']);
   assert.equal(added, 1);
   await assert.rejects(() => store.add('missing', ['Photos/a.png']), SetNotFound);

@@ -536,6 +536,7 @@ async function main(): Promise<void> {
       path: publicPath(root, file),
       tags: tagStore.get(publicPath(root, file)),
       note: noteStore.get(publicPath(root, file)),
+      sets: setStore.containing(publicPath(root, file)),
       name: file.split(sep).pop(),
       size: stat.size, modifiedAt: stat.mtime.toISOString(),
       width: metadata.autoOrient.width ?? null, height: metadata.autoOrient.height ?? null,

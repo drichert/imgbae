@@ -59,6 +59,10 @@ export class SetStore {
     return set;
   }
 
+  containing(path: string): { id: string; name: string }[] {
+    return [...this.sets.values()].filter((set) => set.paths.includes(path)).map(({ id, name }) => ({ id, name }));
+  }
+
   // New sets are named "Set N", one past the highest N already in use.
   nextName(sets: Map<string, ImageSet> = this.sets): string {
     let highest = 0;

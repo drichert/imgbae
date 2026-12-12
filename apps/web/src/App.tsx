@@ -47,6 +47,7 @@ type ImageDetails = {
   hasComfyUiMetadata: boolean;
   tags?: string[];
   note?: string;
+  sets?: { id: string; name: string }[];
 };
 type TagCount = { name: string; count: number };
 type ImageSet = { id: string; name: string; count: number };
@@ -1147,6 +1148,19 @@ export default function App() {
                 </datalist>
                 {tagError && <p className="delete-error" role="alert">{tagError}</p>}
               </div>
+              {!openSetId && details?.path === selectedItem.path && details.sets && details.sets.length > 0 && (
+                <div className="inspector-row tag-editor">
+                  <span>Sets</span>
+                  <div className="tag-list">
+                    {details.sets.map((entry) => (
+                      <span key={entry.id} className="tag-chip">
+                        <button type="button" className="tag-chip-name" title={'Open ' + entry.name}
+                          onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>{entry.name}</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               <ImageNotes key={selectedItem.path + (details?.path === selectedItem.path ? '' : ':loading')} path={selectedItem.path}
                 note={details?.path === selectedItem.path ? details.note ?? '' : ''} loading={details?.path !== selectedItem.path} />
               <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
