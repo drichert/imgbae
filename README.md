@@ -94,7 +94,7 @@ Both are stored outside your image folders and library: tags in a single JSON fi
 
 ## Sets
 
-Check one or more tiles and use **Add to Set** in the selection bar: pick an existing set or **New set**. A new set asks for a name, suggesting `Set 1`, `Set 2`, and so on (up to 80 characters; leaving it blank uses the suggestion). Adding an image already in the set does nothing, and deleting an image in imgbae removes it from its sets. Sets are stored in `sets.json` beside the tags file, keyed by library path like tags and notes. Browsing a set is not built yet.
+Check one or more tiles and use **Add to Set** in the selection bar: pick an existing set or **New set**. A new set asks for a name, suggesting `Set 1`, `Set 2`, and so on (up to 80 characters; leaving it blank uses the suggestion). Adding an image already in the set does nothing, and deleting an image in imgbae removes it from its sets. Sets are stored in `sets.json` beside the tags file, keyed by library path like tags and notes. Each set also gets a button in the left nav under the library folders that shows its images (an ordinary search result, so it pages through the whole library).
 
 ## Generate text with a local vision model
 

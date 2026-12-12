@@ -269,3 +269,5 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .selection-bar .set-picker{display:flex;margin-right:0}
 .selection-bar .set-picker button{border-radius:8px 0 0 8px;border-right:0}
 .selection-bar .set-picker select{border-radius:0 8px 8px 0}
+.side-sets-label{margin:14px 12px 8px}
+.side-count{margin-left:auto;color:#777b8a;font-size:11px}

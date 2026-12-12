@@ -46,7 +46,7 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = { name?: string; note?: string; page?: string; pageSize?: string; tag?: string | string[] };
+type SearchQuery = { name?: string; note?: string; set?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type NoteBody = { path?: unknown; note?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
 type SetBody = { paths?: unknown; name?: unknown };
@@ -455,9 +455,12 @@ async function main(): Promise<void> {
     } catch {
       tagsInvalid = true;
     }
-    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length)) {
+    const rawSet = request.query.set;
+    if (rawSet !== undefined && typeof rawSet !== 'string') return reply.code(400).send({ error: 'Invalid set.' });
+    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length && !rawSet)) {
       return reply.code(400).send({ error: 'Enter a filename, note text or valid tags.' });
     }
+    const setPaths = rawSet ? new Set(setStore.get(rawSet).paths) : null;
     const taggedPaths = requestedTags.length ? tagStore.matching(requestedTags) : null;
     const notedPaths = noteFilter ? noteStore.matching(noteFilter) : null;
 
@@ -488,6 +491,7 @@ async function main(): Promise<void> {
           const path = publicPath(root, file);
           if (taggedPaths && !taggedPaths.has(path)) continue;
           if (notedPaths && !notedPaths.has(path)) continue;
+          if (setPaths && !setPaths.has(path)) continue;
           try {
             const stat = await lstat(file);
             if (!stat.isFile() || await realpath(file) !== file) continue;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Search, Settings, Tag, Trash2, Workflow, X,
+  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -262,7 +262,6 @@ export default function App() {
   }, [reloadVersion, selected]);
 
   useEffect(() => {
-    if (!checked.size) return;
     const controller = new AbortController();
     fetch('/api/sets', { signal: controller.signal })
       .then(async (response) => {
@@ -272,7 +271,7 @@ export default function App() {
       .then((result) => { if (!controller.signal.aborted) { setSets(result.sets); setNextSetName(result.nextName); } })
       .catch(() => { /* The list falls back to creating a new set. */ });
     return () => controller.abort();
-  }, [checked.size > 0, reloadVersion]);
+  }, [reloadVersion]);
 
   useEffect(() => {
     const onHashChange = () => { setFolder(currentHashPath()); setSearch(''); setPage(0); setFilter(''); setSelected(null); };
@@ -848,6 +847,17 @@ export default function App() {
               <button key={root.path} className={'side-entry root-entry' + (active ? ' active' : '')}
                 aria-current={active ? 'location' : undefined} title={root.name} onClick={() => navigate(root.path)}>
                 <Folder size={17} strokeWidth={1.7} aria-hidden="true" /> <span>{root.name}</span>
+              </button>
+            );
+          })}
+          {sets.length > 0 && <div className="side-label side-sets-label">SETS</div>}
+          {sets.map((entry) => {
+            const active = search === new URLSearchParams({ set: entry.id }).toString();
+            return (
+              <button key={entry.id} className={'side-entry root-entry' + (active ? ' active' : '')}
+                aria-current={active ? 'page' : undefined} title={entry.name} onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>
+                <Layers size={17} strokeWidth={1.7} aria-hidden="true" /> <span>{entry.name}</span>
+                <small className="side-count">{entry.count}</small>
               </button>
             );
           })}
