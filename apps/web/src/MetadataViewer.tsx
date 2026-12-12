@@ -147,7 +147,7 @@ export default function MetadataViewer({ url }: { url: string }) {
           <div className="metadata-modes" role="group" aria-label="Metadata display">
             <button type="button" aria-pressed={treeMode} disabled={parsed === undefined}
               title={parsed === undefined ? 'This field is not JSON' : undefined} onClick={() => setMode('tree')}>Tree</button>
-            <button type="button" aria-pressed={mode === 'pretty'} onClick={() => setMode('pretty')}>Prettified</button>
+            <button type="button" aria-pressed={mode === 'pretty'} onClick={() => setMode('pretty')}>Pretty</button>
             <button type="button" aria-pressed={mode === 'raw'} onClick={() => setMode('raw')}>Raw</button>
             <button type="button" className="metadata-copy" onClick={() => void copy()} disabled={entry.value === ''}
               title="Copy the raw value to the clipboard">{copied === 'done' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy'}</button>
