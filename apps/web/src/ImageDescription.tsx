@@ -195,7 +195,7 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
       {loading ? 'Generating text…' : result ? 'Regenerate text' : 'Generate text'}
     </button>
     <div aria-live="polite">
-      {error && <p>{error}</p>}
+      {error && <p className="description-error" role="alert">{error}</p>}
       {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small></>}
     </div>
   </section>;

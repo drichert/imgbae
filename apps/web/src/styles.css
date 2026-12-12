@@ -210,6 +210,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .description-model,.description-presets{display:grid;gap:6px;margin-bottom:8px;color:#c7cad6}
 .description-model label,.description-presets label{display:grid;gap:5px}
 .description-model select,.description-presets select,.description-preset-save input{min-width:0;box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
+.description-error{margin:8px 0 0;padding:8px 10px;background:#3a2328;border:1px solid #ba6470;border-radius:6px;color:#ffc9c9;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .description-preset-save{display:flex;align-items:center;gap:10px}
 .description-preset-save input{flex:1}
 .image-description .description-preset-save .description-toggle{margin:0}
