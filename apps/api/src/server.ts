@@ -5,6 +5,7 @@ import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
+import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
 import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
@@ -215,10 +216,61 @@ async function main(): Promise<void> {
   });
 
   const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
+  const ollamaUrl = 'http://127.0.0.1:11434';
+  const ollamaGet = async (path: string): Promise<unknown> => (await fetch(ollamaUrl + path, { signal: AbortSignal.timeout(3_000) })).json();
+  const ollamaEntries = (data: unknown): Record<string, unknown>[] =>
+    isObject(data) && Array.isArray(data.models) ? data.models.filter(isObject) : [];
+  // Text generation must not silently fall back to the CPU, which is far too slow: confirm the model fits in free VRAM first.
+  // Returns an error message, or null when it is fine to proceed (including when GPU memory can't be read).
+  async function gpuShortfall(model: string): Promise<string | null> {
+    const freeBytes = await freeGpuBytes();
+    if (freeBytes === null) return null;
+    const [tags, running] = await Promise.all([ollamaGet('/api/tags'), ollamaGet('/api/ps')]);
+    const sizeOf = (entry: Record<string, unknown>, key: string) => typeof entry[key] === 'number' ? entry[key] : 0;
+    let loaded: LoadedModel | null = null;
+    let otherVramBytes = 0;
+    for (const entry of ollamaEntries(running)) {
+      if (entry.name === model) loaded = { size: sizeOf(entry, 'size'), sizeVram: sizeOf(entry, 'size_vram') };
+      else otherVramBytes += sizeOf(entry, 'size_vram');
+    }
+    const installed = ollamaEntries(tags).find((entry) => entry.name === model);
+    const verdict = judgeGpuFit({ name: model, neededBytes: estimateLoadedBytes(installed ? sizeOf(installed, 'size') : 0), loaded }, freeBytes, otherVramBytes);
+    if (!verdict.ok) return verdict.message;
+    // Reload a model that was loaded onto the CPU while the GPU was busy, so it lands on the GPU now.
+    if (verdict.unload) {
+      await fetch(ollamaUrl + '/api/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ model, keep_alive: 0 }),
+      });
+    }
+    return null;
+  }
+  // Installed Ollama models that report the "vision" capability; empty when Ollama is unreachable.
+  async function listVisionModels(): Promise<string[]> {
+    const signal = AbortSignal.timeout(3_000);
+    const tags = await (await fetch(ollamaUrl + '/api/tags', { signal })).json();
+    const names: string[] = isObject(tags) && Array.isArray(tags.models)
+      ? tags.models.flatMap((entry: unknown) => isObject(entry) && typeof entry.name === 'string' ? [entry.name] : [])
+      : [];
+    const vision = await Promise.all(names.map(async (name) => {
+      const response = await fetch(ollamaUrl + '/api/show', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name }),
+      });
+      const info = await response.json();
+      return isObject(info) && Array.isArray(info.capabilities) && info.capabilities.includes('vision') ? [name] : [];
+    }));
+    return vision.flat().sort(compareNames);
+  }
   app.get('/api/health', async () => ({ ok: true }));
   app.get('/api/capabilities', async (request) => ({
     deleteRoots: [...deleteRoots],
-    vision: { model: visionModel },
+    vision: {
+      model: visionModel,
+      models: await listVisionModels().catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not list Ollama vision models');
+        return [];
+      }),
+    },
     upscale: upscaleBinary
       ? { scale: upscaleScale, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
         request.log.warn({ err: cause }, 'Could not list upscale models');
@@ -482,6 +534,15 @@ async function main(): Promise<void> {
       }
       sampling[name] = integerSamplingOptions.has(name) ? Math.round(value) : value;
     }
+    let model = visionModel;
+    if (body.model !== undefined && body.model !== null && body.model !== '') {
+      if (typeof body.model !== 'string') return reply.code(400).send({ error: 'Choose a model.' });
+      if (body.model !== visionModel) {
+        const installed = await listVisionModels().catch((): string[] => []);
+        if (!installed.includes(body.model)) return reply.code(400).send({ error: 'That vision model is not installed in Ollama.' });
+      }
+      model = body.model;
+    }
     const { file } = await imageFile(request.query.path);
     if (describing) return reply.code(429).send({ error: 'Another description is running. Try again shortly.' });
     describing = true;
@@ -489,20 +550,25 @@ async function main(): Promise<void> {
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
     try {
+      const shortfall = await gpuShortfall(model).catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not check GPU memory for text generation');
+        return null;
+      });
+      if (shortfall) return reply.code(503).send({ error: shortfall });
       const preview = await sharp(file, { animated: false })
         .rotate()
         .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
         .flatten({ background: '#ffffff' })
         .jpeg({ quality: 85 })
         .toBuffer();
-      // Stay below the reverse proxy's read timeout (120s in the nginx config) so the client gets JSON, not an HTML 504.
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(100_000)]);
+      // Stay below the reverse proxy's read timeout (300s in the nginx config) so the client gets JSON, not an HTML 504.
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(280_000)]);
       try {
-        const response = await fetch('http://127.0.0.1:11434/api/chat', {
+        const response = await fetch(ollamaUrl + '/api/chat', {
           method: 'POST', redirect: 'error', signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: visionModel, stream: false, think: false,
+            model, stream: false, think: false,
             messages: [{
               role: 'user',
               content: prompt || defaultPrompt,
@@ -511,13 +577,13 @@ async function main(): Promise<void> {
             options: { num_predict: defaultNumPredict, ...sampling },
           }),
         });
-        if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + visionModel });
+        if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + model });
         if (!response.ok) return reply.code(502).send({ error: 'Ollama could not describe this image. Check that the configured model supports vision.' });
         const result = await response.json();
         const message = isObject(result) ? result.message : null;
         const description = isObject(message) && typeof message.content === 'string' && message.content.trim();
         if (!description) return reply.code(502).send({ error: 'Ollama returned an empty description.' });
-        return { description, model: visionModel, truncated: isObject(result) && result.done_reason === 'length' };
+        return { description, model, truncated: isObject(result) && result.done_reason === 'length' };
       } catch {
         if (controller.signal.aborted) return;
         if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate text. Try a lower Max tokens.' });

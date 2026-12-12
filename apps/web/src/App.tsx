@@ -161,6 +161,7 @@ export default function App() {
   const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
   const [upscale, setUpscale] = useState<{ scale: number; models: string[] }>({ scale: 4, models: [] });
   const [visionModel, setVisionModel] = useState('');
+  const [visionModels, setVisionModels] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<LibraryItem | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -221,10 +222,11 @@ export default function App() {
     fetch('/api/capabilities', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Capabilities unavailable');
-        return await response.json() as { deleteRoots: string[]; vision?: { model: string }; upscale?: { scale: number; models: string[] } };
+        return await response.json() as { deleteRoots: string[]; vision?: { model: string; models?: string[] }; upscale?: { scale: number; models: string[] } };
       })
       .then(({ deleteRoots, upscale, vision }) => {
         if (vision && typeof vision.model === 'string') setVisionModel(vision.model);
+        if (vision && Array.isArray(vision.models)) setVisionModels(vision.models);
         if (controller.signal.aborted) return;
         if (Array.isArray(deleteRoots)) setDeleteRoots(deleteRoots);
         if (upscale && Array.isArray(upscale.models)) setUpscale(upscale);
@@ -1053,7 +1055,7 @@ export default function App() {
             {selectedItem.name.toLowerCase().endsWith('.png') && (
               <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
             )}
-            {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} />}
+            {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
             {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
               models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
             <div className="inspector-note">Permanent deletion removes the original file.</div>

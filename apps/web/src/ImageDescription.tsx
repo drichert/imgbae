@@ -20,6 +20,7 @@ type Preset = Settings & { name: string };
 
 const settingsKey = 'imgbae.textGenSettings';
 const presetsKey = 'imgbae.textGenPresets';
+const modelKey = 'imgbae.textGenModel';
 const advancedKey = 'imgbae.textGenAdvancedOpen';
 const defaultValues = (): Values => Object.fromEntries(params.map(({ key, initial }) => [key, initial])) as Values;
 
@@ -55,7 +56,7 @@ function readPresets(raw: unknown): Preset[] {
   });
 }
 
-export default function ImageDescription({ url, model }: { url: string; model: string }) {
+export default function ImageDescription({ url, model: defaultModel, models }: { url: string; model: string; models: string[] }) {
   const pending = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ description: string; model: string; truncated?: boolean } | null>(null);
@@ -66,10 +67,14 @@ export default function ImageDescription({ url, model }: { url: string; model: s
   // Settings are sticky: this component remounts for each image, so they live in localStorage.
   const [settings, setSettings] = useState<Settings>(() => load(settingsKey, readSettings, null) ?? { prompt: '', values: defaultValues() });
   const { prompt, values } = settings;
+  const [chosenModel, setChosenModel] = useState(() => load(modelKey, (raw) => typeof raw === 'string' ? raw : '', ''));
+  // A remembered model may have been uninstalled since; fall back to the server default.
+  const model = models.includes(chosenModel) ? chosenModel : defaultModel;
   const [presets, setPresets] = useState<Preset[]>(() => load(presetsKey, readPresets, []));
   const [presetName, setPresetName] = useState('');
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => store(settingsKey, settings), [settings]);
+  useEffect(() => store(modelKey, chosenModel), [chosenModel]);
   useEffect(() => store(advancedKey, advancedOpen), [advancedOpen]);
 
   function changePrompt(next: string) { setSettings((current) => ({ ...current, prompt: next })); }
@@ -111,7 +116,7 @@ export default function ImageDescription({ url, model }: { url: string; model: s
       const response = await fetch(url, {
         method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, options: sampling }),
+        body: JSON.stringify({ prompt, model, options: sampling }),
       });
       // A proxy timeout or crash answers with an HTML error page, not JSON.
       const data = await response.json().catch(() => null);
@@ -136,6 +141,13 @@ export default function ImageDescription({ url, model }: { url: string; model: s
       Uses the {model || 'configured'} vision-language (VL) model, running locally in Ollama, to generate text based on this image.
       Write a prompt to ask for something specific; leave it blank for a general description.
     </p>}
+    {models.length > 1 && <label className="description-model">
+      Model
+      <select value={model} onChange={(event) => setChosenModel(event.target.value)}>
+        {!models.includes(model) && <option value={model}>{model}</option>}
+        {models.map((name) => <option key={name} value={name}>{name}</option>)}
+      </select>
+    </label>}
     <label className="description-prompt">
       Prompt
       <textarea rows={3} maxLength={2000} value={prompt} onChange={(event) => changePrompt(event.target.value)}
@@ -183,7 +195,7 @@ export default function ImageDescription({ url, model }: { url: string; model: s
       {loading ? 'Generating text…' : result ? 'Regenerate text' : 'Generate text'}
     </button>
     <div aria-live="polite">
-      {error && <p>{error}</p>}
+      {error && <p className="description-error" role="alert">{error}</p>}
       {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small></>}
     </div>
   </section>;
