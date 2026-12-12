@@ -1063,19 +1063,18 @@ export default function App() {
                 <span>ComfyUI metadata</span>
                 <strong>{(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) ? 'Detected' : 'Not detected'}</strong>
               </div>}
-              {(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) && <p className="inspector-provenance-note">
-                Embedded metadata can survive image edits or conversion. This indicator does not verify image history.
-              </p>}
               {selectedItem.name.toLowerCase().endsWith('.png') && (
                 <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
               )}
+              {(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) && <p className="inspector-provenance-note">
+                Embedded metadata can survive image edits or conversion. This indicator does not verify image history.
+              </p>}
             </div>
             <div role="tabpanel" id="inspector-panel-gpu" aria-labelledby="inspector-tab-gpu" hidden={inspectorTab !== 'gpu'}>
               {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
               {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
                 models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
             </div>
-            <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>

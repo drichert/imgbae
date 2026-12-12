@@ -125,7 +125,6 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .inspector-row span{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:#888e9e}
 .inspector-row strong{font-size:12px;font-weight:530;color:#e1e2e9}
 .wrap-value{overflow-wrap:anywhere}
-.inspector-note{color:#898f9d;font-size:11px;line-height:1.6;margin-top:26px}
 .viewer-footer{display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid #292b34;padding:14px 26px;color:#8e93a3;font-size:11px}
 kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;border-radius:4px;padding:3px 5px}
 .divider-dot{margin:0 8px;color:#5e636f}
