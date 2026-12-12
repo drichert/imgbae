@@ -1159,7 +1159,7 @@ export default function App() {
               {!openSetId && (() => {
                 const own = details?.path === selectedItem.path ? details.sets ?? [] : [];
                 return (
-                  <div className="inspector-row tag-editor" style={own.length ? undefined : { visibility: 'hidden' }} aria-hidden={own.length ? undefined : true}>
+                  <div className="inspector-row inspector-row-last tag-editor" style={own.length ? undefined : { visibility: 'hidden' }} aria-hidden={own.length ? undefined : true}>
                     <span>Sets</span>
                     <div className="tag-list">
                       {(own.length ? own : [{ id: '', name: '\u00a0' }]).map((entry) => (
