@@ -462,6 +462,7 @@ async function main(): Promise<void> {
     'Start directly with the content, without phrases like "This image shows". ' +
     'Do not use markdown, headings, or speculation about intent, and do not repeat yourself.';
   const defaultNumPredict = 2048;
+  // Keep below typical reverse-proxy read timeouts (nginx's example config uses 120s) so the client gets JSON, not an HTML 504.
   const samplingLimits = {
     temperature: [0, 2], top_k: [0, 1000], top_p: [0, 1], repeat_penalty: [0, 2], num_predict: [1, 8192],
   } as const;
@@ -495,7 +496,7 @@ async function main(): Promise<void> {
         .flatten({ background: '#ffffff' })
         .jpeg({ quality: 85 })
         .toBuffer();
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(100_000)]);
       try {
         const response = await fetch('http://127.0.0.1:11434/api/chat', {
           method: 'POST', redirect: 'error', signal,
@@ -519,7 +520,7 @@ async function main(): Promise<void> {
         return { description, model: visionModel, truncated: isObject(result) && result.done_reason === 'length' };
       } catch {
         if (controller.signal.aborted) return;
-        if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate a description.' });
+        if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate text. Try a lower Max tokens.' });
         return reply.code(502).send({ error: 'Could not read a response from Ollama. Check that it is running on the API host.' });
       }
     } finally {

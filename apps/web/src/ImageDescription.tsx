@@ -113,7 +113,9 @@ export default function ImageDescription({ url, model }: { url: string; model: s
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt, options: sampling }),
       });
-      const data = await response.json();
+      // A proxy timeout or crash answers with an HTML error page, not JSON.
+      const data = await response.json().catch(() => null);
+      if (!data) throw new Error('The server sent an unexpected response (HTTP ' + response.status + '). The request may have timed out; try a lower Max tokens.');
       if (!response.ok) throw new Error(data.error || 'Text generation unavailable.');
       setResult(data);
     } catch (cause) {
