@@ -14,6 +14,46 @@ const params = [
     help: 'Upper limit on generated length (a token is roughly ¾ of a word). Thinking models spend tokens reasoning before they answer, so a low limit can produce an empty response.' },
 ] as const;
 type ParamKey = typeof params[number]['key'];
+type Values = Record<ParamKey, string>;
+type Settings = { prompt: string; values: Values };
+type Preset = Settings & { name: string };
+
+const settingsKey = 'imgbae.textGenSettings';
+const presetsKey = 'imgbae.textGenPresets';
+const advancedKey = 'imgbae.textGenAdvancedOpen';
+const defaultValues = (): Values => Object.fromEntries(params.map(({ key, initial }) => [key, initial])) as Values;
+
+function readSettings(raw: unknown): Settings | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { prompt, values } = raw as { prompt?: unknown; values?: unknown };
+  if (typeof prompt !== 'string' || typeof values !== 'object' || values === null) return null;
+  const merged = defaultValues();
+  for (const { key } of params) {
+    const value = (values as Record<string, unknown>)[key];
+    if (typeof value === 'string') merged[key] = value;
+  }
+  return { prompt, values: merged };
+}
+
+function load<T>(key: string, parse: (raw: unknown) => T, fallback: T): T {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? parse(JSON.parse(saved)) : fallback;
+  } catch { return fallback; }
+}
+
+function store(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable; settings just won't persist */ }
+}
+
+function readPresets(raw: unknown): Preset[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry) => {
+    const settings = readSettings(entry);
+    const name = (entry as { name?: unknown }).name;
+    return settings && typeof name === 'string' && name ? [{ name, ...settings }] : [];
+  });
+}
 
 export default function ImageDescription({ url, model }: { url: string; model: string }) {
   const pending = useRef<AbortController | null>(null);
@@ -21,13 +61,38 @@ export default function ImageDescription({ url, model }: { url: string; model: s
   const [result, setResult] = useState<{ description: string; model: string; truncated?: boolean } | null>(null);
   const [error, setError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(() => load(advancedKey, (raw) => raw === true, false));
   const [paramHelp, setParamHelp] = useState<ParamKey | null>(null);
-  const [prompt, setPrompt] = useState('');
-  const [values, setValues] = useState<Record<ParamKey, string>>(
-    () => Object.fromEntries(params.map(({ key, initial }) => [key, initial])) as Record<ParamKey, string>,
-  );
+  // Settings are sticky: this component remounts for each image, so they live in localStorage.
+  const [settings, setSettings] = useState<Settings>(() => load(settingsKey, readSettings, null) ?? { prompt: '', values: defaultValues() });
+  const { prompt, values } = settings;
+  const [presets, setPresets] = useState<Preset[]>(() => load(presetsKey, readPresets, []));
+  const [presetName, setPresetName] = useState('');
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => store(settingsKey, settings), [settings]);
+  useEffect(() => store(advancedKey, advancedOpen), [advancedOpen]);
+
+  function changePrompt(next: string) { setSettings((current) => ({ ...current, prompt: next })); }
+  function changeValue(key: ParamKey, next: string) {
+    setSettings((current) => ({ ...current, values: { ...current.values, [key]: next } }));
+  }
+  function savePresets(next: Preset[]) {
+    setPresets(next);
+    store(presetsKey, next);
+  }
+  function savePreset() {
+    const name = presetName.trim();
+    if (!name) return;
+    savePresets([...presets.filter((preset) => preset.name !== name), { name, prompt, values }]
+      .sort((a, b) => a.name.localeCompare(b.name)));
+    setPresetName(name);
+  }
+  function choosePreset(name: string) {
+    const preset = presets.find((entry) => entry.name === name);
+    setPresetName(name);
+    if (preset) setSettings({ prompt: preset.prompt, values: { ...preset.values } });
+  }
+  const presetSaved = presets.some((preset) => preset.name === presetName.trim());
 
   async function generate() {
     if (pending.current) return;
@@ -71,9 +136,28 @@ export default function ImageDescription({ url, model }: { url: string; model: s
     </p>}
     <label className="description-prompt">
       Prompt
-      <textarea rows={3} maxLength={2000} value={prompt} onChange={(event) => setPrompt(event.target.value)}
+      <textarea rows={3} maxLength={2000} value={prompt} onChange={(event) => changePrompt(event.target.value)}
         placeholder="Leave blank for a general description of the image" />
     </label>
+    <div className="description-presets">
+      <label>
+        Preset
+        <select value={presetSaved ? presetName.trim() : ''} onChange={(event) => choosePreset(event.target.value)}>
+          <option value="">{presets.length ? 'Choose a preset…' : 'No saved presets'}</option>
+          {presets.map((preset) => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
+        </select>
+      </label>
+      <div className="description-preset-save">
+        <input type="text" value={presetName} maxLength={60} aria-label="Preset name" placeholder="Preset name"
+          onChange={(event) => setPresetName(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); savePreset(); } }} />
+        <button type="button" className="description-toggle" disabled={!presetName.trim()} onClick={savePreset}>
+          {presetSaved ? 'Update' : 'Save'}
+        </button>
+        {presetSaved && <button type="button" className="description-toggle"
+          onClick={() => { savePresets(presets.filter((preset) => preset.name !== presetName.trim())); setPresetName(''); }}>Delete</button>}
+      </div>
+    </div>
     <button type="button" className="description-toggle" aria-expanded={advancedOpen}
       onClick={() => setAdvancedOpen((open) => !open)}>{advancedOpen ? 'Hide advanced' : 'Show advanced'}</button>
     {advancedOpen && <div className="description-advanced">
@@ -81,14 +165,14 @@ export default function ImageDescription({ url, model }: { url: string; model: s
         <div className="description-param-row">
           <label htmlFor={'gen-' + key}>{label}</label>
           <input id={'gen-' + key} type="number" inputMode="decimal" step={step} value={values[key]}
-            onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} />
+            onChange={(event) => changeValue(key, event.target.value)} />
           <button type="button" className="help-button" aria-label={'About ' + label} aria-expanded={paramHelp === key}
             onClick={() => setParamHelp((open) => open === key ? null : key)}><HelpCircle size={14} aria-hidden="true" /></button>
         </div>
         {paramHelp === key && <p className="description-help">{help} Usual range: {range}.</p>}
       </div>)}
       <button type="button" className="description-toggle"
-        onClick={() => setValues(Object.fromEntries(params.map(({ key, initial }) => [key, initial])) as Record<ParamKey, string>)}>
+        onClick={() => setSettings((current) => ({ ...current, values: defaultValues() }))}>
         Reset to defaults
       </button>
     </div>}
