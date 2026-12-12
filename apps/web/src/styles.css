@@ -114,8 +114,13 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .viewer-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:44px;color:#d8d9e0;background:#292c38ba;border:1px solid #434754;border-radius:8px;z-index:2}
 .viewer-arrow.prev{left:12px}
 .viewer-arrow.next{right:12px}
-.inspector{width:276px;flex-shrink:0;border-left:1px solid #30313a;padding:26px 23px;background:#17191f;overflow-y:auto}
+.inspector{width:552px;flex-shrink:0;border-left:1px solid #30313a;padding:26px 23px;background:#17191f;overflow-y:auto}
 .inspector-heading{display:flex;gap:10px;align-items:center;font-size:13px;font-weight:650;margin-bottom:25px}
+.inspector-tabs{display:flex;gap:4px;border-bottom:1px solid #2c2f37;margin-bottom:8px}
+.inspector-tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:#888e9e;font:inherit;font-size:13px;font-weight:600;padding:8px 0;cursor:pointer;margin-bottom:-1px}
+.inspector-tabs button:hover{color:#e1e2e9}
+.inspector-tabs button.active{color:#eff0fa;border-bottom-color:#a2abf8}
+.inspector [role=tabpanel][hidden]{display:none}
 .inspector-row{padding:13px 0;border-bottom:1px solid #2c2f37;display:flex;flex-direction:column;gap:8px}
 .inspector-row span{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:#888e9e}
 .inspector-row strong{font-size:12px;font-weight:530;color:#e1e2e9}
@@ -124,7 +129,7 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .viewer-footer{display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid #292b34;padding:14px 26px;color:#8e93a3;font-size:11px}
 kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;border-radius:4px;padding:3px 5px}
 .divider-dot{margin:0 8px;color:#5e636f}
-@media(max-width:900px){.sidebar{width:164px;padding:24px 10px}.identity{margin:0 5px 30px}.brand,.sidebar .side-label,.side-footer{display:none}.topbar{padding:14px 23px}.content{padding:38px 23px}.inspector{width:225px;padding:22px 18px}}
+@media(max-width:900px){.sidebar{width:164px;padding:24px 10px}.identity{margin:0 5px 30px}.brand,.sidebar .side-label,.side-footer{display:none}.topbar{padding:14px 23px}.content{padding:38px 23px}.inspector{width:450px;padding:22px 18px}}
 @media(max-width:680px){.sidebar{display:none}.topbar{padding:13px 17px;min-height:60px}.content{padding:30px 17px}.gallery{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}.tile-preview{height:130px}.folder-stack{min-height:201px}.toolbar{flex-wrap:wrap}.counter{width:100%}.filter-wrap{width:100%}.viewer-body{flex-direction:column;overflow-y:auto}.viewer-canvas{min-height:250px;padding:22px 51px}.viewer-canvas img{max-height:60vh}.inspector{width:auto;border-left:0;border-top:1px solid #30313a;padding:18px 22px}.viewer-footer{display:none}}
 
 /* Evidence badges are informational, never interactive or a proof of authenticity. */

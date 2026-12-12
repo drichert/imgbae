@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, HelpCircle, Image as ImageIcon, Images, Info, Search, Settings, Tag, Trash2, Workflow, X,
+  Check, Folder, HelpCircle, Image as ImageIcon, Images, Search, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -59,6 +59,11 @@ const viewerSkipKey = 'imgbae.viewerSkip';
 const descriptionEnabledKey = 'imgbae.descriptionEnabled';
 const notificationKey = 'imgbae.newFileNotifications';
 const sortLabels: Record<SortKey, string> = { name: 'Name', modified: 'Date modified', size: 'File size' };
+
+type InspectorTab = 'info' | 'meta' | 'gpu';
+const INSPECTOR_TABS: { id: InspectorTab; label: string }[] = [
+  { id: 'info', label: 'Info' }, { id: 'meta', label: 'Meta' }, { id: 'gpu', label: 'GPU' },
+];
 
 function storedSort(): { sort: SortKey; order: SortOrder } {
   try {
@@ -158,6 +163,7 @@ export default function App() {
   const [{ sort, order }, setSorting] = useState(storedSort);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('info');
   const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
   const [upscale, setUpscale] = useState<{ scale: number; models: string[] }>({ scale: 4, models: [] });
   const [visionModel, setVisionModel] = useState('');
@@ -1012,52 +1018,63 @@ export default function App() {
             <button className="viewer-arrow next" aria-label="Next image" onClick={() => moveViewer(1)}><ChevronRight size={26} /></button>
           </div>
           <aside className="inspector">
-            <div className="inspector-heading"><Info size={17} /> Image details</div>
-            <div className="inspector-row"><span>Name</span><strong className="wrap-value">{selectedItem.name}</strong></div>
-            <div className="inspector-row tag-editor">
-              <span>Tags</span>
-              {selectedItem.tags && selectedItem.tags.length > 0 && <div className="tag-list">
-                {selectedItem.tags.map((tag) => (
-                  <span key={tag} className="tag-chip">
-                    <button type="button" className="tag-chip-name" title={'Search for ' + tag}
-                      onClick={() => searchTag(tag)}>{tag}</button>
-                    <button type="button" className="tag-chip-remove" aria-label={'Remove tag ' + tag}
-                      disabled={savingTags}
-                      onClick={() => void saveTags(selectedItem, selectedItem.tags!.filter((own) => own !== tag))}>
-                      <X size={11} />
-                    </button>
-                  </span>
-                ))}
-              </div>}
-              <form className="tag-form" onSubmit={(event) => { event.preventDefault(); addTags(selectedItem); }}>
-                <input aria-label="Add tags" placeholder="Add tag, press Enter" maxLength={200} list="known-tags"
-                  value={tagInput} onChange={(event) => setTagInput(event.target.value)} disabled={savingTags} />
-              </form>
-              <datalist id="known-tags">
-                {knownTags.filter(({ name }) => !selectedItem.tags?.includes(name))
-                  .map(({ name }) => <option key={name} value={name} />)}
-              </datalist>
-              {tagError && <p className="delete-error" role="alert">{tagError}</p>}
+            <div className="inspector-tabs" role="tablist">
+              {INSPECTOR_TABS.map(({ id, label }) => <button key={id} type="button" role="tab" id={'inspector-tab-' + id}
+                aria-selected={inspectorTab === id} aria-controls={'inspector-panel-' + id}
+                className={inspectorTab === id ? 'active' : ''} onClick={() => setInspectorTab(id)}>{label}</button>)}
             </div>
-            {details?.path === selectedItem.path && <ImageNotes key={selectedItem.path} path={selectedItem.path} note={details.note ?? ''} />}
-            <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
-            <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
-            <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>
-            <div className="inspector-row"><span>Size</span><strong>{friendlySize(selectedItem.size)}</strong></div>
-            <div className="inspector-row"><span>Modified</span><strong>{friendlyDate(selectedItem.modifiedAt)}</strong></div>
-            {selectedItem.name.toLowerCase().endsWith('.png') && <div className="inspector-row">
-              <span>ComfyUI metadata</span>
-              <strong>{(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) ? 'Detected' : 'Not detected'}</strong>
-            </div>}
-            {(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) && <p className="inspector-provenance-note">
-              Embedded metadata can survive image edits or conversion. This indicator does not verify image history.
-            </p>}
-            {selectedItem.name.toLowerCase().endsWith('.png') && (
-              <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
-            )}
-            {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
-            {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
-              models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
+            <div role="tabpanel" id="inspector-panel-info" aria-labelledby="inspector-tab-info" hidden={inspectorTab !== 'info'}>
+              <div className="inspector-row"><span>Name</span><strong className="wrap-value">{selectedItem.name}</strong></div>
+              <div className="inspector-row tag-editor">
+                <span>Tags</span>
+                {selectedItem.tags && selectedItem.tags.length > 0 && <div className="tag-list">
+                  {selectedItem.tags.map((tag) => (
+                    <span key={tag} className="tag-chip">
+                      <button type="button" className="tag-chip-name" title={'Search for ' + tag}
+                        onClick={() => searchTag(tag)}>{tag}</button>
+                      <button type="button" className="tag-chip-remove" aria-label={'Remove tag ' + tag}
+                        disabled={savingTags}
+                        onClick={() => void saveTags(selectedItem, selectedItem.tags!.filter((own) => own !== tag))}>
+                        <X size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>}
+                <form className="tag-form" onSubmit={(event) => { event.preventDefault(); addTags(selectedItem); }}>
+                  <input aria-label="Add tags" placeholder="Add tag, press Enter" maxLength={200} list="known-tags"
+                    value={tagInput} onChange={(event) => setTagInput(event.target.value)} disabled={savingTags} />
+                </form>
+                <datalist id="known-tags">
+                  {knownTags.filter(({ name }) => !selectedItem.tags?.includes(name))
+                    .map(({ name }) => <option key={name} value={name} />)}
+                </datalist>
+                {tagError && <p className="delete-error" role="alert">{tagError}</p>}
+              </div>
+              <ImageNotes key={selectedItem.path + (details?.path === selectedItem.path ? '' : ':loading')} path={selectedItem.path}
+                note={details?.path === selectedItem.path ? details.note ?? '' : ''} loading={details?.path !== selectedItem.path} />
+              <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
+              <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
+              <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>
+              <div className="inspector-row"><span>Size</span><strong>{friendlySize(selectedItem.size)}</strong></div>
+              <div className="inspector-row"><span>Modified</span><strong>{friendlyDate(selectedItem.modifiedAt)}</strong></div>
+            </div>
+            <div role="tabpanel" id="inspector-panel-meta" aria-labelledby="inspector-tab-meta" hidden={inspectorTab !== 'meta'}>
+              {selectedItem.name.toLowerCase().endsWith('.png') && <div className="inspector-row">
+                <span>ComfyUI metadata</span>
+                <strong>{(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) ? 'Detected' : 'Not detected'}</strong>
+              </div>}
+              {(details?.hasComfyUiMetadata ?? selectedItem.hasComfyUiMetadata) && <p className="inspector-provenance-note">
+                Embedded metadata can survive image edits or conversion. This indicator does not verify image history.
+              </p>}
+              {selectedItem.name.toLowerCase().endsWith('.png') && (
+                <MetadataViewer key={resourceUrl('metadata', selectedItem)} url={resourceUrl('metadata', selectedItem)} />
+              )}
+            </div>
+            <div role="tabpanel" id="inspector-panel-gpu" aria-labelledby="inspector-tab-gpu" hidden={inspectorTab !== 'gpu'}>
+              {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
+              {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
+                models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
+            </div>
             <div className="inspector-note">Permanent deletion removes the original file.</div>
           </aside>
         </div>
