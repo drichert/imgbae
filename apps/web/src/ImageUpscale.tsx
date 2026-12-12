@@ -33,8 +33,9 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
   }
 
   return <section className="image-upscale" aria-label="Upscale image">
+    <div className="upscale-heading"><strong>Upscale {scale}×</strong></div>
     <label>
-      <span>Upscale {scale}× with model</span>
+      <span>Model</span>
       <select value={model} disabled={loading} onChange={(event) => setModel(event.target.value)}>
         {models.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>

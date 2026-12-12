@@ -1071,9 +1071,9 @@ export default function App() {
               </p>}
             </div>
             <div role="tabpanel" id="inspector-panel-gpu" aria-labelledby="inspector-tab-gpu" hidden={inspectorTab !== 'gpu'}>
-              {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
               {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
                 models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
+              {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
             </div>
           </aside>
         </div>

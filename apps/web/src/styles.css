@@ -209,6 +209,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .image-description button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:8px;font-size:13px;font-weight:600;transition:background .15s,border-color .15s}
 .image-description button:hover:not(:disabled){background:#394066;border-color:#6671b3}
 .image-description button:disabled{opacity:.6}
+.image-upscale + .image-description { padding-top: 18px; border-top: 1px solid #343850; }
 .description-heading{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .image-description .help-button{padding:2px;background:none;border:0;color:#a6a9b7;font-weight:400}
 .image-description .help-button:hover:not(:disabled){background:none;border:0;color:#eff0fa}
@@ -234,6 +235,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.image-description button .spin{animation:none}}
 .image-upscale { margin-top: 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.upscale-heading{display:flex;align-items:center;gap:6px;margin-bottom:6px}
 .image-upscale label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .image-upscale select { padding: 6px 8px; background: #1b1e30; color: #e4e7ff; border: 1px solid #4a517c; border-radius: 8px; font-size: 13px; }
 .image-upscale button{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;background:#2e3350;color:#e4e7ff;border:1px solid #4a517c;border-radius:8px;font-size:13px;font-weight:600;transition:background .15s,border-color .15s}
