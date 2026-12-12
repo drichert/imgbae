@@ -409,6 +409,12 @@ export default function App() {
   const totalPages = browse?.totalPages ?? 1;
   const selectedIndex = images.findIndex((item) => item.path === selected);
   const selectedItem = selectedIndex >= 0 ? images[selectedIndex] : null;
+  // Set mode: the listing is a set, so the image's place in it is its place in the (paged) results.
+  const openSetId = new URLSearchParams(search).get('set');
+  const openSetName = sets.find((entry) => entry.id === openSetId)?.name;
+  const openSetInfo = selectedItem && browse && openSetName
+    ? { name: openSetName, position: browse.page * browse.pageSize + selectedIndex + 1, total: browse.total }
+    : null;
   const measuredImage = details?.path === selected ? details : selectedItem;
   const selectedDimensions = friendlyDimensions(measuredImage);
   const selectedMegapixels = friendlyMegapixels(measuredImage);
@@ -1094,6 +1100,9 @@ export default function App() {
         <div className="viewer-header" onClick={(event) => event.stopPropagation()}>
           <div className="viewer-title">
             <ImageIcon size={18} /><span title={selectedItem.name}>{selectedItem.name}</span>
+            {openSetInfo && <span className="provenance-chip viewer-chip" title={openSetInfo.name}>
+              <Layers size={12} strokeWidth={1.7} /> {openSetInfo.name} · {openSetInfo.position.toLocaleString()} of {openSetInfo.total.toLocaleString()}
+            </span>}
             {selectedItem.hasComfyUiMetadata && <span className="provenance-chip viewer-chip"
               title="Recognized embedded ComfyUI metadata found."
             ><Workflow size={12} strokeWidth={1.7} /> ComfyUI metadata</span>}
