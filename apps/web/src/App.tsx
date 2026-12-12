@@ -601,7 +601,10 @@ export default function App() {
       const result = await response.json().catch(() => ({})) as Partial<ImageSet & { added: number; error: string }>;
       if (!response.ok || !result.id || !result.name) throw new Error(result.error ?? 'Unable to update the set.');
       setNamingSet(false);
-      setSetMessage('Added ' + result.added + ' to ' + result.name);
+      const added = result.added ?? 0;
+      const skipped = checkedItems.length - added;
+      setSetMessage((added ? 'Added ' + added + ' to ' + result.name : 'Already in ' + result.name) +
+        (added && skipped ? ' (' + skipped + ' already in set)' : ''));
       setTargetSet(result.id);
       setSets((current) => current.some((entry) => entry.id === result.id)
         ? current.map((entry) => entry.id === result.id ? { ...entry, count: result.count ?? entry.count } : entry)
