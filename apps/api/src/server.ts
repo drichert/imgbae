@@ -414,6 +414,11 @@ async function main(): Promise<void> {
     return { path, note };
   });
 
+  app.get<{ Querystring: PathQuery }>('/api/texts', async (request) => {
+    const { root, file } = await imageFile(request.query.path);
+    return { texts: [...textStore.get(publicPath(root, file))].reverse() };
+  });
+
   app.post<{ Body: { path?: unknown } & Record<string, unknown> }>('/api/texts', async (request, reply) => {
     const body = request.body;
     if (!isObject(body) || typeof body.path !== 'string') {

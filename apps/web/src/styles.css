@@ -218,6 +218,9 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .description-prompt textarea,.description-param input{box-sizing:border-box;padding:7px 8px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit;font-size:12px}
 .description-prompt textarea{width:100%;resize:vertical}
 .image-description .description-toggle{padding:3px 0;margin:0 0 8px;background:none;border:0;color:#9fb4e0;font-size:12px;font-weight:400;text-decoration:underline}
+.image-description .description-saved ul{list-style:none;margin:0;padding:0}
+.image-description .description-saved li{border-top:1px solid #2c2f3d;padding:6px 0}
+.image-description .description-saved li p{margin:4px 0}
 .image-description .description-toggle:hover:not(:disabled){background:none;border:0;color:#c9d6f5}
 .description-model,.description-presets{display:grid;gap:6px;margin-bottom:8px;color:#c7cad6}
 .description-model label,.description-presets label{display:grid;gap:5px}

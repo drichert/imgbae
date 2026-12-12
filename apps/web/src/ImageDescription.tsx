@@ -17,6 +17,7 @@ type ParamKey = typeof params[number]['key'];
 type Values = Record<ParamKey, string>;
 type Settings = { prompt: string; values: Values };
 type Preset = Settings & { name: string };
+type SavedText = { savedAt: string; text: string; model: string; prompt: string; options: Record<string, number>; truncated: boolean };
 
 const settingsKey = 'imgbae.textGenSettings';
 const presetsKey = 'imgbae.textGenPresets';
@@ -73,6 +74,17 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
   const model = models.includes(chosenModel) ? chosenModel : defaultModel;
   const [presets, setPresets] = useState<Preset[]>(() => load(presetsKey, readPresets, []));
   const [presetName, setPresetName] = useState('');
+  const [saved, setSaved] = useState<SavedText[]>([]);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const imagePath = new URL(url, window.location.href).searchParams.get('path') ?? '';
+  async function loadSaved() {
+    try {
+      const response = await fetch('/api/texts?path=' + encodeURIComponent(imagePath));
+      const data = await response.json();
+      if (response.ok && Array.isArray(data.texts)) setSaved(data.texts);
+    } catch { /* the saved list is optional; leave it as it was */ }
+  }
+  useEffect(() => { void loadSaved(); }, [imagePath]);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => store(settingsKey, settings), [settings]);
   useEffect(() => store(modelKey, chosenModel), [chosenModel]);
@@ -133,13 +145,26 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     }
   }
 
+  // Restores a saved result into the output and its prompt, model and sampling settings into the form.
+  function loadText(entry: SavedText) {
+    const nextValues = defaultValues();
+    for (const { key } of params) {
+      if (entry.options[key] !== undefined) nextValues[key] = String(entry.options[key]);
+    }
+    setSettings({ prompt: entry.prompt, values: nextValues });
+    if (models.includes(entry.model)) setChosenModel(entry.model);
+    setResult({ description: entry.text, model: entry.model, prompt: entry.prompt, options: entry.options, truncated: entry.truncated });
+    setSaveState('saved');
+    setError('');
+  }
+
   // Saves the shown text with the prompt and settings that produced it, not whatever the fields hold now.
   async function saveResult() {
     if (!result || saveState === 'saving') return;
     setSaveState('saving');
     setError('');
     try {
-      const path = new URL(url, window.location.href).searchParams.get('path');
+      const path = imagePath;
       const response = await fetch('/api/texts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -148,6 +173,7 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error || 'Could not save the text.');
       setSaveState('saved');
+      void loadSaved();
     } catch (cause) {
       setSaveState('idle');
       setError(cause instanceof Error ? cause.message : 'Could not save the text.');
@@ -225,5 +251,16 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
           {saveState === 'saving' ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
         </button></div></>}
     </div>
+    {saved.length > 0 && <div className="description-saved">
+      <button type="button" className="description-toggle" aria-expanded={savedOpen}
+        onClick={() => setSavedOpen((open) => !open)}>{savedOpen ? 'Hide' : 'Show'} saved results ({saved.length})</button>
+      {savedOpen && <ul>
+        {saved.map((entry) => <li key={entry.savedAt}>
+          <small>{new Date(entry.savedAt).toLocaleString()} · {entry.model}</small>
+          <p>{entry.text.length > 200 ? entry.text.slice(0, 200) + '…' : entry.text}</p>
+          <button type="button" className="description-toggle" onClick={() => loadText(entry)}>Load text and settings</button>
+        </li>)}
+      </ul>}
+    </div>}
   </section>;
 }
