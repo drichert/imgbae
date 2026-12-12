@@ -1148,22 +1148,6 @@ export default function App() {
                 </datalist>
                 {tagError && <p className="delete-error" role="alert">{tagError}</p>}
               </div>
-              {!openSetId && (
-                <div className="inspector-row tag-editor">
-                  <span>Sets</span>
-                  {/* Always present, with a dash while loading or empty, so the panel doesn't shift as you navigate. */}
-                  {details?.path === selectedItem.path && details.sets && details.sets.length > 0
-                    ? <div className="tag-list">
-                      {details.sets.map((entry) => (
-                        <span key={entry.id} className="tag-chip">
-                          <button type="button" className="tag-chip-name" title={'Open ' + entry.name}
-                            onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>{entry.name}</button>
-                        </span>
-                      ))}
-                    </div>
-                    : <strong>—</strong>}
-                </div>
-              )}
               <ImageNotes key={selectedItem.path + (details?.path === selectedItem.path ? '' : ':loading')} path={selectedItem.path}
                 note={details?.path === selectedItem.path ? details.note ?? '' : ''} loading={details?.path !== selectedItem.path} />
               <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
@@ -1171,6 +1155,20 @@ export default function App() {
               <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>
               <div className="inspector-row"><span>Size</span><strong>{friendlySize(selectedItem.size)}</strong></div>
               <div className="inspector-row"><span>Modified</span><strong>{friendlyDate(selectedItem.modifiedAt)}</strong></div>
+              {/* Last in the panel, so it appearing once details load doesn't shift anything below it. */}
+              {!openSetId && details?.path === selectedItem.path && details.sets && details.sets.length > 0 && (
+                <div className="inspector-row tag-editor">
+                  <span>Sets</span>
+                  <div className="tag-list">
+                    {details.sets.map((entry) => (
+                      <span key={entry.id} className="tag-chip">
+                        <button type="button" className="tag-chip-name" title={'Open ' + entry.name}
+                          onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>{entry.name}</button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
             <div role="tabpanel" id="inspector-panel-meta" aria-labelledby="inspector-tab-meta" hidden={inspectorTab !== 'meta'}>
               {selectedItem.name.toLowerCase().endsWith('.png') && <div className="inspector-row">
