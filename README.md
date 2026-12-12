@@ -15,7 +15,7 @@ Browsing is read-only by default. Features that write (tags, notes, upscaling, d
 - **Tags**: per-image tags, bulk tagging of checked images, and click-to-search.
 - **Notes**: free text per image.
 - **Sets**: save checked images into named sets (**Add to Set** in the selection bar).
-- **Generate text** (GPU tab): captions or answers about an image from a local Ollama vision model, with a custom prompt, saved presets and advanced sampling settings.
+- **Generate text** (GPU tab): captions or answers about an image from a local Ollama vision model, with a custom prompt, saved presets and advanced sampling settings. **Save text and settings** appends the result, with its prompt, model and sampling settings, to `texts.json` beside the tags file.
 - **Model upscaling** (GPU tab): 4× upscaling with Real-ESRGAN ncnn Vulkan models.
 - **Opt-in deletion** of single images, restricted to allowlisted roots.
 

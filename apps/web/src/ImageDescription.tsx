@@ -1,4 +1,4 @@
-import { HelpCircle, Loader2, Sparkles } from 'lucide-react';
+import { HelpCircle, Loader2, Save, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const params = [
@@ -59,7 +59,8 @@ function readPresets(raw: unknown): Preset[] {
 export default function ImageDescription({ url, model: defaultModel, models }: { url: string; model: string; models: string[] }) {
   const pending = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ description: string; model: string; truncated?: boolean } | null>(null);
+  const [result, setResult] = useState<{ description: string; model: string; prompt: string; options: Record<string, number>; truncated?: boolean } | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(() => load(advancedKey, (raw) => raw === true, false));
@@ -112,6 +113,7 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     pending.current = controller;
     setLoading(true);
     setError('');
+    setSaveState('idle');
     try {
       const response = await fetch(url, {
         method: 'POST', signal: controller.signal,
@@ -128,6 +130,27 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  // Saves the shown text with the prompt and settings that produced it, not whatever the fields hold now.
+  async function saveResult() {
+    if (!result || saveState === 'saving') return;
+    setSaveState('saving');
+    setError('');
+    try {
+      const path = new URL(url, window.location.href).searchParams.get('path');
+      const response = await fetch('/api/texts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, text: result.description, model: result.model, prompt: result.prompt, options: result.options, truncated: result.truncated === true }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || 'Could not save the text.');
+      setSaveState('saved');
+    } catch (cause) {
+      setSaveState('idle');
+      setError(cause instanceof Error ? cause.message : 'Could not save the text.');
     }
   }
 
@@ -196,7 +219,11 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     </button>
     <div aria-live="polite">
       {error && <p className="description-error" role="alert">{error}</p>}
-      {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small></>}
+      {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small>
+        <button type="button" disabled={saveState !== 'idle'} onClick={saveResult}>
+          {saveState === 'saving' ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}
+          {saveState === 'saved' ? 'Saved' : 'Save text and settings'}
+        </button></>}
     </div>
   </section>;
 }
