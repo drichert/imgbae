@@ -495,8 +495,8 @@ async function main(): Promise<void> {
         .flatten({ background: '#ffffff' })
         .jpeg({ quality: 85 })
         .toBuffer();
-      // Stay below the reverse proxy's read timeout (120s in the nginx config) so the client gets JSON, not an HTML 504.
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(100_000)]);
+      // Stay below the reverse proxy's read timeout (300s in the nginx config) so the client gets JSON, not an HTML 504.
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(280_000)]);
       try {
         const response = await fetch('http://127.0.0.1:11434/api/chat', {
           method: 'POST', redirect: 'error', signal,
