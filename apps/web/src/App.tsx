@@ -1148,17 +1148,20 @@ export default function App() {
                 </datalist>
                 {tagError && <p className="delete-error" role="alert">{tagError}</p>}
               </div>
-              {!openSetId && details?.path === selectedItem.path && details.sets && details.sets.length > 0 && (
+              {!openSetId && (
                 <div className="inspector-row tag-editor">
                   <span>Sets</span>
-                  <div className="tag-list">
-                    {details.sets.map((entry) => (
-                      <span key={entry.id} className="tag-chip">
-                        <button type="button" className="tag-chip-name" title={'Open ' + entry.name}
-                          onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>{entry.name}</button>
-                      </span>
-                    ))}
-                  </div>
+                  {/* Always present, with a dash while loading or empty, so the panel doesn't shift as you navigate. */}
+                  {details?.path === selectedItem.path && details.sets && details.sets.length > 0
+                    ? <div className="tag-list">
+                      {details.sets.map((entry) => (
+                        <span key={entry.id} className="tag-chip">
+                          <button type="button" className="tag-chip-name" title={'Open ' + entry.name}
+                            onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>{entry.name}</button>
+                        </span>
+                      ))}
+                    </div>
+                    : <strong>—</strong>}
                 </div>
               )}
               <ImageNotes key={selectedItem.path + (details?.path === selectedItem.path ? '' : ':loading')} path={selectedItem.path}
