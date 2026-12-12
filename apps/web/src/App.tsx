@@ -713,6 +713,18 @@ export default function App() {
     changeSearch(new URLSearchParams({ tag }).toString());
   }
 
+  // Opens the set's first image in the viewer; the listing behind it is just the set, so navigation stays within it.
+  function openSet(id: string) {
+    const criteria = new URLSearchParams({ set: id }).toString();
+    if (search === criteria && page === 0) {
+      if (images.length) setSelected(images[0].path);
+      return;
+    }
+    pendingViewerRef.current = 'first';
+    if (search === criteria) setPage(0);
+    else changeSearch(criteria);
+  }
+
   function canDelete(item: LibraryItem): boolean {
     return deleteRoots.includes('') || deleteRoots.includes(item.path.split('/')[0]);
   }
@@ -855,7 +867,7 @@ export default function App() {
             const active = search === new URLSearchParams({ set: entry.id }).toString();
             return (
               <button key={entry.id} className={'side-entry root-entry' + (active ? ' active' : '')}
-                aria-current={active ? 'page' : undefined} title={entry.name} onClick={() => changeSearch(new URLSearchParams({ set: entry.id }).toString())}>
+                aria-current={active ? 'page' : undefined} title={entry.name} onClick={() => openSet(entry.id)}>
                 <Layers size={17} strokeWidth={1.7} aria-hidden="true" /> <span>{entry.name}</span>
                 <small className="side-count">{entry.count}</small>
               </button>
