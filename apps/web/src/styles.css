@@ -140,6 +140,13 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .metadata-viewer label{display:grid;gap:6px;margin-top:12px}
 .metadata-viewer select,.metadata-modes button{min-width:0;padding:6px;background:#242630;border:1px solid #434754;border-radius:5px;color:inherit;font:inherit}
 .metadata-modes{display:flex;gap:6px;margin:9px 0}
+.metadata-modes button:disabled{opacity:.45;cursor:not-allowed}
+.metadata-modes .metadata-copy{margin-left:auto}
+.json-tree{max-height:44vh;overflow:auto;padding:8px;background:#101218;border-radius:5px;font:11px/1.6 ui-monospace,monospace}
+.json-tree .json-node>:not(summary){margin-left:14px}
+.json-tree summary{cursor:pointer;font-weight:400}
+.json-leaf{overflow-wrap:anywhere}
+.json-key{color:#a2abf8}.json-count{color:#888e9e}.json-string{color:#9fd49a}.json-number{color:#e6b673}.json-boolean,.json-null{color:#d68ab5}
 .metadata-modes button[aria-pressed="true"]{background:#364561;border-color:#8298c0}
 .metadata-viewer pre{margin:0;padding:8px;max-height:44vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#101218;border-radius:5px;color:#d5d8e3;font-size:11px;line-height:1.5}
 
