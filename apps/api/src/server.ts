@@ -5,6 +5,7 @@ import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
+import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
 import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
@@ -214,9 +215,62 @@ async function main(): Promise<void> {
     }
   });
 
+  const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
+  const ollamaUrl = 'http://127.0.0.1:11434';
+  const ollamaGet = async (path: string): Promise<unknown> => (await fetch(ollamaUrl + path, { signal: AbortSignal.timeout(3_000) })).json();
+  const ollamaEntries = (data: unknown): Record<string, unknown>[] =>
+    isObject(data) && Array.isArray(data.models) ? data.models.filter(isObject) : [];
+  // Text generation must not silently fall back to the CPU, which is far too slow: confirm the model fits in free VRAM first.
+  // Returns an error message, or null when it is fine to proceed (including when GPU memory can't be read).
+  async function gpuShortfall(model: string): Promise<string | null> {
+    const freeBytes = await freeGpuBytes();
+    if (freeBytes === null) return null;
+    const [tags, running] = await Promise.all([ollamaGet('/api/tags'), ollamaGet('/api/ps')]);
+    const sizeOf = (entry: Record<string, unknown>, key: string) => typeof entry[key] === 'number' ? entry[key] : 0;
+    let loaded: LoadedModel | null = null;
+    let otherVramBytes = 0;
+    for (const entry of ollamaEntries(running)) {
+      if (entry.name === model) loaded = { size: sizeOf(entry, 'size'), sizeVram: sizeOf(entry, 'size_vram') };
+      else otherVramBytes += sizeOf(entry, 'size_vram');
+    }
+    const installed = ollamaEntries(tags).find((entry) => entry.name === model);
+    const verdict = judgeGpuFit({ name: model, neededBytes: estimateLoadedBytes(installed ? sizeOf(installed, 'size') : 0), loaded }, freeBytes, otherVramBytes);
+    if (!verdict.ok) return verdict.message;
+    // Reload a model that was loaded onto the CPU while the GPU was busy, so it lands on the GPU now.
+    if (verdict.unload) {
+      await fetch(ollamaUrl + '/api/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({ model, keep_alive: 0 }),
+      });
+    }
+    return null;
+  }
+  // Installed Ollama models that report the "vision" capability; empty when Ollama is unreachable.
+  async function listVisionModels(): Promise<string[]> {
+    const signal = AbortSignal.timeout(3_000);
+    const tags = await (await fetch(ollamaUrl + '/api/tags', { signal })).json();
+    const names: string[] = isObject(tags) && Array.isArray(tags.models)
+      ? tags.models.flatMap((entry: unknown) => isObject(entry) && typeof entry.name === 'string' ? [entry.name] : [])
+      : [];
+    const vision = await Promise.all(names.map(async (name) => {
+      const response = await fetch(ollamaUrl + '/api/show', {
+        method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name }),
+      });
+      const info = await response.json();
+      return isObject(info) && Array.isArray(info.capabilities) && info.capabilities.includes('vision') ? [name] : [];
+    }));
+    return vision.flat().sort(compareNames);
+  }
   app.get('/api/health', async () => ({ ok: true }));
   app.get('/api/capabilities', async (request) => ({
     deleteRoots: [...deleteRoots],
+    vision: {
+      model: visionModel,
+      models: await listVisionModels().catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not list Ollama vision models');
+        return [];
+      }),
+    },
     upscale: upscaleBinary
       ? { scale: upscaleScale, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
         request.log.warn({ err: cause }, 'Could not list upscale models');
@@ -454,61 +508,85 @@ async function main(): Promise<void> {
     };
   });
 
-  const visionModel = process.env.IMGBAE_VISION_MODEL?.trim() || 'qwen3-vl:4b';
-  const descriptionLengths = {
-    short: { sentences: 'Use at most two sentences.', keywords: 'Use at most 8 keywords.', tokens: 256 },
-    medium: { sentences: 'Use three to five sentences in a single paragraph.', keywords: 'Use 8 to 15 keywords.', tokens: 512 },
-    long: { sentences: 'Use six to ten sentences in at most two paragraphs.', keywords: 'Use 15 to 25 keywords.', tokens: 1024 },
-  } as const;
-  const descriptionStyles = {
-    plain: 'Write plainly and factually, covering the main subject, composition, colors and style.',
-    detailed: 'Write in precise, factual prose covering the subject, setting, composition, lighting, colors, art style and any visible text.',
-    tags: 'Do not write sentences. Write only a comma-separated list of concise descriptive keywords.',
-  } as const;
-  const descriptionRules = 'Start directly with the content, without phrases like "This image shows". ' +
+  // Thinking models spend part of num_predict on reasoning, so the default must leave room for the answer.
+  const defaultPrompt = 'Describe this image in three to five sentences in a single paragraph. ' +
+    'Write plainly and factually, covering the main subject, composition, colors and style. ' +
+    'Start directly with the content, without phrases like "This image shows". ' +
     'Do not use markdown, headings, or speculation about intent, and do not repeat yourself.';
+  const defaultNumPredict = 2048;
+  const samplingLimits = {
+    temperature: [0, 2], top_k: [0, 1000], top_p: [0, 1], repeat_penalty: [0, 2], num_predict: [1, 8192],
+  } as const;
+  const integerSamplingOptions = new Set(['top_k', 'num_predict']);
+  const maxPromptLength = 2000;
   let describing = false;
-  app.post<{ Querystring: PathQuery & { length?: string; style?: string } }>('/api/description', async (request, reply) => {
+  app.post<{ Querystring: PathQuery }>('/api/description', async (request, reply) => {
+    const body = isObject(request.body) ? request.body : {};
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    if (prompt.length > maxPromptLength) return reply.code(400).send({ error: 'Prompt is too long.' });
+    const sampling: Record<string, number> = {};
+    const requested = isObject(body.options) ? body.options : {};
+    for (const [name, [min, max]] of Object.entries(samplingLimits)) {
+      const value = requested[name];
+      if (value === undefined || value === null) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+        return reply.code(400).send({ error: `${name} must be between ${min} and ${max}.` });
+      }
+      sampling[name] = integerSamplingOptions.has(name) ? Math.round(value) : value;
+    }
+    let model = visionModel;
+    if (body.model !== undefined && body.model !== null && body.model !== '') {
+      if (typeof body.model !== 'string') return reply.code(400).send({ error: 'Choose a model.' });
+      if (body.model !== visionModel) {
+        const installed = await listVisionModels().catch((): string[] => []);
+        if (!installed.includes(body.model)) return reply.code(400).send({ error: 'That vision model is not installed in Ollama.' });
+      }
+      model = body.model;
+    }
     const { file } = await imageFile(request.query.path);
-    const length = descriptionLengths[request.query.length as keyof typeof descriptionLengths] ?? descriptionLengths.short;
-    const style = descriptionStyles[request.query.style as keyof typeof descriptionStyles] ?? descriptionStyles.plain;
     if (describing) return reply.code(429).send({ error: 'Another description is running. Try again shortly.' });
     describing = true;
     const controller = new AbortController();
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
     try {
+      const shortfall = await gpuShortfall(model).catch((cause: unknown) => {
+        request.log.warn({ err: cause }, 'Could not check GPU memory for text generation');
+        return null;
+      });
+      if (shortfall) return reply.code(503).send({ error: shortfall });
       const preview = await sharp(file, { animated: false })
         .rotate()
         .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
         .flatten({ background: '#ffffff' })
         .jpeg({ quality: 85 })
         .toBuffer();
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+      // Stay below the reverse proxy's read timeout (300s in the nginx config) so the client gets JSON, not an HTML 504.
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(280_000)]);
       try {
-        const response = await fetch('http://127.0.0.1:11434/api/chat', {
+        const response = await fetch(ollamaUrl + '/api/chat', {
           method: 'POST', redirect: 'error', signal,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            model: visionModel, stream: false, think: false,
+            model, stream: false, think: false,
             messages: [{
               role: 'user',
-              content: ['Describe this image.', style, style === descriptionStyles.tags ? length.keywords : length.sentences, descriptionRules].filter(Boolean).join(' '),
+              content: prompt || defaultPrompt,
               images: [preview.toString('base64')],
             }],
-            options: { num_predict: length.tokens },
+            options: { num_predict: defaultNumPredict, ...sampling },
           }),
         });
-        if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + visionModel });
+        if (response.status === 404) return reply.code(503).send({ error: 'Install the Ollama model on the API host: ' + model });
         if (!response.ok) return reply.code(502).send({ error: 'Ollama could not describe this image. Check that the configured model supports vision.' });
         const result = await response.json();
         const message = isObject(result) ? result.message : null;
         const description = isObject(message) && typeof message.content === 'string' && message.content.trim();
         if (!description) return reply.code(502).send({ error: 'Ollama returned an empty description.' });
-        return { description, model: visionModel, truncated: isObject(result) && result.done_reason === 'length' };
+        return { description, model, truncated: isObject(result) && result.done_reason === 'length' };
       } catch {
         if (controller.signal.aborted) return;
-        if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate a description.' });
+        if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate text. Try a lower Max tokens.' });
         return reply.code(502).send({ error: 'Could not read a response from Ollama. Check that it is running on the API host.' });
       }
     } finally {
