@@ -1050,7 +1050,8 @@ export default function App() {
                 </datalist>
                 {tagError && <p className="delete-error" role="alert">{tagError}</p>}
               </div>
-              {details?.path === selectedItem.path && <ImageNotes key={selectedItem.path} path={selectedItem.path} note={details.note ?? ''} />}
+              <ImageNotes key={selectedItem.path + (details?.path === selectedItem.path ? '' : ':loading')} path={selectedItem.path}
+                note={details?.path === selectedItem.path ? details.note ?? '' : ''} loading={details?.path !== selectedItem.path} />
               <div className="inspector-row"><span>Dimensions</span><strong>{selectedDimensions ?? '—'}</strong></div>
               <div className="inspector-row"><span>Megapixels</span><strong>{selectedMegapixels ?? '—'}</strong></div>
               <div className="inspector-row"><span>Format</span><strong>{details?.format?.toUpperCase() || '—'}</strong></div>
