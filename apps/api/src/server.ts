@@ -426,6 +426,8 @@ async function main(): Promise<void> {
 
   app.get('/api/sets', async () => ({ sets: setStore.list(), nextName: setStore.nextName() }));
 
+  app.get<{ Params: { id: string } }>('/api/sets/:id', async (request) => setStore.get(request.params.id));
+
   app.post<{ Body: SetBody }>('/api/sets', async (request, reply) => {
     const name = normalizeSetName(request.body?.name);
     const created = await setStore.create(await setPaths(request.body?.paths), name);
