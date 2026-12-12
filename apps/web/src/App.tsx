@@ -937,12 +937,14 @@ export default function App() {
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
-              <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
-                onChange={(event) => { setTargetSet(event.target.value); setSetMessage(''); }}>
-                <option value="new">New set</option>
-                {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
-              </select>
-              <button type="button" onClick={() => void addCheckedToSet()} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
+              <span className="set-picker">
+                <button type="button" onClick={() => void addCheckedToSet()} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
+                <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
+                  onChange={(event) => { setTargetSet(event.target.value); setSetMessage(''); }}>
+                  <option value="new">New set</option>
+                  {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
+                </select>
+              </span>
               {setMessage && <small role="status">{setMessage}</small>}
               {deletableChecked.length > 0 && (
                 <button type="button" className="selection-delete" onClick={openBulkDelete}><Trash2 size={14} /> Delete…</button>

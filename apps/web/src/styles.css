@@ -266,3 +266,6 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .delete-dialog .tag-form h2{margin-bottom:14px}
 .selection-bar select{background:#2a2d38;border:1px solid #3a3e4b;color:#e5e6ec;border-radius:8px;padding:7px 8px;font-size:12px}
 .selection-bar small{color:#9ea1ae}
+.selection-bar .set-picker{display:flex;margin-right:0}
+.selection-bar .set-picker button{border-radius:8px 0 0 8px;border-right:0}
+.selection-bar .set-picker select{border-radius:0 8px 8px 0}
