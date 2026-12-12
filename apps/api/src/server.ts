@@ -3,6 +3,7 @@ import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
+import { InvalidText, TextStore, normalizeSavedText } from './texts.js';
 import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest, normalizeSetName } from './sets.js';
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
@@ -159,6 +160,8 @@ async function main(): Promise<void> {
   await tagStore.load();
   const noteStore = new NoteStore(join(dirname(resolveTagsFile(config)), 'notes.json'));
   await noteStore.load();
+  const textStore = new TextStore(join(dirname(resolveTagsFile(config)), 'texts.json'));
+  await textStore.load();
   const setStore = new SetStore(join(dirname(resolveTagsFile(config)), 'sets.json'));
   await setStore.load();
 
@@ -411,6 +414,30 @@ async function main(): Promise<void> {
     return { path, note };
   });
 
+  app.get<{ Querystring: PathQuery }>('/api/texts', async (request) => {
+    const { root, file } = await imageFile(request.query.path);
+    return { texts: [...textStore.get(publicPath(root, file))].reverse() };
+  });
+
+  app.post<{ Body: { path?: unknown } & Record<string, unknown> }>('/api/texts', async (request, reply) => {
+    const body = request.body;
+    if (!isObject(body) || typeof body.path !== 'string') {
+      return reply.code(400).send({ error: 'Invalid generated text request.' });
+    }
+    const { root, file } = await imageFile(body.path);
+    const path = publicPath(root, file);
+    if (path !== body.path) throw new ForbiddenPath('Non-canonical image path');
+    let saved;
+    try {
+      saved = normalizeSavedText(body);
+    } catch (error) {
+      if (error instanceof InvalidText) return reply.code(400).send({ error: error.message });
+      throw error;
+    }
+    await textStore.add(path, saved);
+    return { path, savedAt: saved.savedAt };
+  });
+
   // Every path must name an existing library image in its canonical form.
   async function setPaths(raw: unknown): Promise<string[]> {
     if (!Array.isArray(raw) || !raw.length || raw.length > maxPathsPerRequest || raw.some((path) => typeof path !== 'string')) {
@@ -621,7 +648,7 @@ async function main(): Promise<void> {
         const message = isObject(result) ? result.message : null;
         const description = isObject(message) && typeof message.content === 'string' && message.content.trim();
         if (!description) return reply.code(502).send({ error: 'Ollama returned an empty description.' });
-        return { description, model, truncated: isObject(result) && result.done_reason === 'length' };
+        return { description, model, prompt: prompt || defaultPrompt, options: { num_predict: defaultNumPredict, ...sampling }, truncated: isObject(result) && result.done_reason === 'length' };
       } catch {
         if (controller.signal.aborted) return;
         if (signal.aborted) return reply.code(504).send({ error: 'Ollama took too long to generate text. Try a lower Max tokens.' });
@@ -716,6 +743,7 @@ async function main(): Promise<void> {
     metadataCache.clear();
     await tagStore.remove(body.path);
     await noteStore.remove(body.path);
+    await textStore.remove(body.path);
     await setStore.remove(body.path);
     return { deleted: true, path: body.path };
   });

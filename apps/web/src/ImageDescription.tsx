@@ -1,4 +1,4 @@
-import { HelpCircle, Loader2, Sparkles } from 'lucide-react';
+import { HelpCircle, Loader2, Save, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const params = [
@@ -17,6 +17,7 @@ type ParamKey = typeof params[number]['key'];
 type Values = Record<ParamKey, string>;
 type Settings = { prompt: string; values: Values };
 type Preset = Settings & { name: string };
+type SavedText = { savedAt: string; text: string; model: string; prompt: string; options: Record<string, number>; truncated: boolean };
 
 const settingsKey = 'imgbae.textGenSettings';
 const presetsKey = 'imgbae.textGenPresets';
@@ -59,7 +60,8 @@ function readPresets(raw: unknown): Preset[] {
 export default function ImageDescription({ url, model: defaultModel, models }: { url: string; model: string; models: string[] }) {
   const pending = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<{ description: string; model: string; truncated?: boolean } | null>(null);
+  const [result, setResult] = useState<{ description: string; model: string; prompt: string; options: Record<string, number>; truncated?: boolean } | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(() => load(advancedKey, (raw) => raw === true, false));
@@ -72,6 +74,17 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
   const model = models.includes(chosenModel) ? chosenModel : defaultModel;
   const [presets, setPresets] = useState<Preset[]>(() => load(presetsKey, readPresets, []));
   const [presetName, setPresetName] = useState('');
+  const [saved, setSaved] = useState<SavedText[]>([]);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const imagePath = new URL(url, window.location.href).searchParams.get('path') ?? '';
+  async function loadSaved() {
+    try {
+      const response = await fetch('/api/texts?path=' + encodeURIComponent(imagePath));
+      const data = await response.json();
+      if (response.ok && Array.isArray(data.texts)) setSaved(data.texts);
+    } catch { /* the saved list is optional; leave it as it was */ }
+  }
+  useEffect(() => { void loadSaved(); }, [imagePath]);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => store(settingsKey, settings), [settings]);
   useEffect(() => store(modelKey, chosenModel), [chosenModel]);
@@ -112,6 +125,7 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     pending.current = controller;
     setLoading(true);
     setError('');
+    setSaveState('idle');
     try {
       const response = await fetch(url, {
         method: 'POST', signal: controller.signal,
@@ -128,6 +142,41 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  // Restores a saved result into the output and its prompt, model and sampling settings into the form.
+  function loadText(entry: SavedText) {
+    const nextValues = defaultValues();
+    for (const { key } of params) {
+      if (entry.options[key] !== undefined) nextValues[key] = String(entry.options[key]);
+    }
+    setSettings({ prompt: entry.prompt, values: nextValues });
+    if (models.includes(entry.model)) setChosenModel(entry.model);
+    setResult({ description: entry.text, model: entry.model, prompt: entry.prompt, options: entry.options, truncated: entry.truncated });
+    setSaveState('saved');
+    setError('');
+  }
+
+  // Saves the shown text with the prompt and settings that produced it, not whatever the fields hold now.
+  async function saveResult() {
+    if (!result || saveState === 'saving') return;
+    setSaveState('saving');
+    setError('');
+    try {
+      const path = imagePath;
+      const response = await fetch('/api/texts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, text: result.description, model: result.model, prompt: result.prompt, options: result.options, truncated: result.truncated === true }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || 'Could not save the text.');
+      setSaveState('saved');
+      void loadSaved();
+    } catch (cause) {
+      setSaveState('idle');
+      setError(cause instanceof Error ? cause.message : 'Could not save the text.');
     }
   }
 
@@ -196,7 +245,22 @@ export default function ImageDescription({ url, model: defaultModel, models }: {
     </button>
     <div aria-live="polite">
       {error && <p className="description-error" role="alert">{error}</p>}
-      {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small></>}
+      {result && <><p>{result.description}</p>{result.truncated && <p>This text hit the length limit. Raise Max tokens in Advanced and regenerate.</p>}<small>{result.model}</small>
+        <div><button type="button" className="help-button" disabled={saveState !== 'idle'} onClick={saveResult}
+          title={saveState === 'saved' ? 'Saved' : 'Save result'} aria-label={saveState === 'saved' ? 'Saved' : 'Save result'}>
+          {saveState === 'saving' ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+        </button></div></>}
     </div>
+    {saved.length > 0 && <div className="description-saved">
+      <button type="button" className="description-toggle" aria-expanded={savedOpen}
+        onClick={() => setSavedOpen((open) => !open)}>{savedOpen ? 'Hide' : 'Show'} saved results ({saved.length})</button>
+      {savedOpen && <ul>
+        {saved.map((entry) => <li key={entry.savedAt}>
+          <small>{new Date(entry.savedAt).toLocaleString()} · {entry.model}</small>
+          <p>{entry.text.length > 200 ? entry.text.slice(0, 200) + '…' : entry.text}</p>
+          <button type="button" className="description-toggle" onClick={() => loadText(entry)}>Load text and settings</button>
+        </li>)}
+      </ul>}
+    </div>}
   </section>;
 }
