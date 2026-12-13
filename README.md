@@ -17,6 +17,7 @@ Browsing is read-only by default. Features that write (tags, notes, upscaling, d
 - **Sets**: save checked images into named sets (**Add to Set** in the selection bar).
 - **Generate text** (GPU tab): captions or answers about an image from a local Ollama vision model, with a custom prompt, saved presets and advanced sampling settings. **Save text and settings** appends the result, with its prompt, model and sampling settings, to `texts.json` beside the tags file.
 - **Model upscaling** (GPU tab): 4× upscaling with Real-ESRGAN ncnn Vulkan models.
+- **ComfyUI status bar**: current job progress and queue depth, plus CPU, GPU, VRAM and RAM meters. It looks for ComfyUI at `127.0.0.1:8188` (override with `IMGBAE_COMFYUI` or `comfyui` in the config file). CPU/GPU/RAM meters read the machine imgbae runs on, so they only appear when ComfyUI is on the same machine; for a remote ComfyUI, VRAM and RAM come from its `/system_stats`. Step-level progress depends on ComfyUI broadcasting it to this connection, otherwise the bar shows an activity animation while a job runs.
 - **Opt-in deletion** of single images, restricted to allowlisted roots.
 
 ## Requirements
@@ -68,6 +69,7 @@ Restart imgbae after editing the file. `host`, `port`, `deleteRoots`, `tagsFile`
 | `IMGBAE_DELETE_ROOTS` | JSON array of root names where deletion is allowed; replaces `deleteRoots` |
 | `IMGBAE_TAGS_FILE` | Location of the tags file; notes are saved beside it |
 | `IMGBAE_VISION_MODEL` | Default Ollama vision model (default `qwen3-vl:4b`) |
+| `IMGBAE_COMFYUI` | ComfyUI address for the status bar (default `http://127.0.0.1:8188`) |
 | `IMGBAE_REALESRGAN` | Path to the `realesrgan-ncnn-vulkan` executable; enables upscaling |
 
 Library paths include the root name, so bookmarks follow the name even if the folder moves.

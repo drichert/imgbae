@@ -8,6 +8,7 @@ import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest, normalizeSetName
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
+import { StatusMonitor, comfyUrl } from './status.js';
 import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
@@ -271,6 +272,15 @@ async function main(): Promise<void> {
     return vision.flat().sort(compareNames);
   }
   app.get('/api/health', async () => ({ ok: true }));
+
+  // Server-sent events: ComfyUI job progress plus host load, once a second while a page is open.
+  const statusMonitor = new StatusMonitor(comfyUrl(config));
+  app.get('/api/status/stream', (request, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    const unsubscribe = statusMonitor.subscribe((status) => reply.raw.write('data: ' + JSON.stringify(status) + '\n\n'));
+    request.raw.on('close', unsubscribe);
+  });
   app.get('/api/capabilities', async (request) => ({
     deleteRoots: [...deleteRoots],
     vision: {

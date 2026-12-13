@@ -7,6 +7,7 @@ import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
 import ImageUpscale from './ImageUpscale';
 import MetadataViewer from './MetadataViewer';
+import StatusBar from './StatusBar';
 import LibrarySearch from './LibrarySearch';
 
 type LibraryItem = {
@@ -1315,6 +1316,7 @@ export default function App() {
           </div>
         </div>
       )}
+      <StatusBar />
     </div>
   );
 }
