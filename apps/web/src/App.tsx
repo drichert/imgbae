@@ -61,6 +61,11 @@ const pageSizeKey = 'imgbae.pageSize';
 const viewerSkipKey = 'imgbae.viewerSkip';
 const descriptionEnabledKey = 'imgbae.descriptionEnabled';
 const notificationKey = 'imgbae.newFileNotifications';
+const statusBarKey = 'imgbae.statusBar';
+const statusMetersKey = 'imgbae.statusMeters';
+const statusIntervalKey = 'imgbae.statusInterval';
+const statusIntervals = [0.5, 1, 2, 5, 10]; // seconds
+const defaultStatusInterval = 1;
 const sortLabels: Record<SortKey, string> = { name: 'Name', modified: 'Date modified', size: 'File size' };
 
 type InspectorTab = 'info' | 'meta' | 'gpu';
@@ -91,6 +96,16 @@ function storedViewerSkip(): ViewerSkip {
 function storedDescriptionEnabled(): boolean {
   try { return localStorage.getItem(descriptionEnabledKey) !== 'false'; }
   catch { return true; }
+}
+function storedFlag(key: string): boolean {
+  try { return localStorage.getItem(key) !== 'false'; }
+  catch { return true; }
+}
+function storedStatusInterval(): number {
+  try {
+    const saved = Number(localStorage.getItem(statusIntervalKey));
+    return statusIntervals.includes(saved) ? saved : defaultStatusInterval;
+  } catch { return defaultStatusInterval; }
 }
 function storedNotifications(): boolean {
   try { return localStorage.getItem(notificationKey) === 'true'; }
@@ -203,6 +218,9 @@ export default function App() {
   const [skipHelpOpen, setSkipHelpOpen] = useState(false);
   const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
   const [descriptionEnabled, setDescriptionEnabled] = useState(storedDescriptionEnabled);
+  const [statusBarEnabled, setStatusBarEnabled] = useState(() => storedFlag(statusBarKey));
+  const [statusMeters, setStatusMeters] = useState(() => storedFlag(statusMetersKey));
+  const [statusInterval, setStatusInterval] = useState(storedStatusInterval);
   // Set when the viewer steps onto another page; the loaded page then selects its first or last image.
   const pendingViewerRef = useRef<'first' | 'last' | null>(null);
   const [permission, setPermission] = useState(desktopPermission);
@@ -442,6 +460,10 @@ export default function App() {
     catch { /* The setting still applies for this visit. */ }
   }
 
+  function changeStatusSetting<T>(key: string, value: T, set: (value: T) => void) {
+    set(value);
+    try { localStorage.setItem(key, String(value)); } catch { /* storage unavailable; the choice just won't persist */ }
+  }
   function toggleDescriptionEnabled(enabled: boolean) {
     setDescriptionEnabled(enabled);
     try { localStorage.setItem(descriptionEnabledKey, String(enabled)); }
@@ -847,7 +869,7 @@ export default function App() {
   const folderTrail = breadcrumbs(folder);
 
   return (
-    <div className="shell">
+    <div className={'shell' + (statusBarEnabled ? ' with-status' : '')}>
       <aside className="sidebar">
         <div className="identity"><span className="mark"><Images size={23} strokeWidth={1.8} /></span>
           <span className="brand">imgbae<span className="brand-dot">.</span></span>
@@ -929,6 +951,28 @@ export default function App() {
                     onChange={(event) => toggleDescriptionEnabled(event.target.checked)} />
                   Text generator
                 </label>
+                <hr />
+                <label>
+                  <input type="checkbox" checked={statusBarEnabled}
+                    onChange={(event) => changeStatusSetting(statusBarKey, event.target.checked, setStatusBarEnabled)} />
+                  ComfyUI status bar
+                </label>
+                {statusBarEnabled && (
+                  <>
+                    <label className="setting-sub">
+                      <input type="checkbox" checked={statusMeters}
+                        onChange={(event) => changeStatusSetting(statusMetersKey, event.target.checked, setStatusMeters)} />
+                      Load meters
+                    </label>
+                    <label className="setting-sub">
+                      Update every
+                      <select value={statusInterval}
+                        onChange={(event) => changeStatusSetting(statusIntervalKey, Number(event.target.value), setStatusInterval)}>
+                        {statusIntervals.map((seconds) => <option key={seconds} value={seconds}>{seconds} s</option>)}
+                      </select>
+                    </label>
+                  </>
+                )}
                 <hr />
                 <div className="setting-row">
                 <label>
@@ -1316,7 +1360,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <StatusBar />
+      {statusBarEnabled && <StatusBar intervalSeconds={statusInterval} meters={statusMeters} />}
     </div>
   );
 }

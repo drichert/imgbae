@@ -9,7 +9,7 @@ export type Meter = { used: number; total: number };
 export type GpuProcess = { name: string; ramBytes: number; vramBytes: number };
 export type Status = {
   comfy: { online: boolean; running: number; pending: number; node: string | null; progress: JobProgress | null };
-  host: { name: string; local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null; gpuProcesses: GpuProcess[] | null };
+  host: { name: string; local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null; gpuProcesses: GpuProcess[] | null } | null;
 };
 
 export const idleJob: JobState = { running: false, node: null, progress: null };
@@ -104,28 +104,34 @@ export function comfyMemory(stats: unknown): { ram: Meter | null; vram: Meter | 
   return { ram: asMeter(system?.ram_total, system?.ram_free), vram: asMeter(device?.vram_total, device?.vram_free) };
 }
 
+export type Subscription = { intervalMs: number; meters: boolean };
+export const minIntervalMs = 500;
+export const maxIntervalMs = 60_000;
+export const defaultIntervalMs = 1_000;
+
 /**
- * Polls ComfyUI and the host once a second while at least one listener is subscribed, and follows
- * ComfyUI's websocket for step-level progress.
+ * Polls ComfyUI (and the host, when a subscriber wants meters) while at least one listener is subscribed,
+ * at the fastest subscriber's interval, and follows ComfyUI's websocket for step-level progress.
  */
 export class StatusMonitor {
-  private listeners = new Set<(status: Status) => void>();
+  private listeners = new Map<(status: Status) => void, Subscription & { sentAt: number }>();
   private timer: NodeJS.Timeout | null = null;
   private socket: WebSocket | null = null;
   private job = idleJob;
   private cpu = cpuTimes();
   private local: boolean | null = null;
-  last: Status | null = null;
+  private last: Status | null = null;
 
   constructor(private readonly url: URL) {}
 
-  subscribe(listener: (status: Status) => void): () => void {
-    this.listeners.add(listener);
-    if (this.last) listener(this.last);
-    if (!this.timer) {
+  subscribe(listener: (status: Status) => void, options: Subscription): () => void {
+    const first = !this.listeners.size;
+    this.listeners.set(listener, { ...options, sentAt: 0 });
+    if (first) {
       this.cpu = cpuTimes();
-      this.timer = setInterval(() => { void this.tick(); }, 1_000);
-      void this.tick();
+      this.schedule(0);
+    } else if (this.last) {
+      listener(options.meters ? this.last : { ...this.last, host: null });
     }
     return () => {
       this.listeners.delete(listener);
@@ -133,8 +139,12 @@ export class StatusMonitor {
     };
   }
 
+  private schedule(delay: number) {
+    this.timer = setTimeout(() => { void this.tick(); }, delay);
+  }
+
   private stop() {
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.socket?.close();
     this.socket = null;
@@ -163,32 +173,42 @@ export class StatusMonitor {
   }
 
   private async tick() {
+    const started = Date.now();
     this.local ??= await isLocalHost(this.url.hostname);
+    const local = this.local;
+    const wantMeters = [...this.listeners.values()].some(({ meters }) => meters);
     const [queue, stats, gpu, ram, processes] = await Promise.all([
       this.getJson('/queue').catch(() => null) as Promise<{ queue_running?: unknown[]; queue_pending?: unknown[] } | null>,
-      this.getJson('/system_stats').catch(() => null),
-      this.local ? gpuUsage() : Promise.resolve(null),
-      this.local ? ramUsage() : Promise.resolve(null),
-      this.local ? gpuComputeApps().then(gpuProcessMemory) : Promise.resolve(null),
+      wantMeters && !local ? this.getJson('/system_stats').catch(() => null) : Promise.resolve(null),
+      wantMeters && local ? gpuUsage() : Promise.resolve(null),
+      wantMeters && local ? ramUsage() : Promise.resolve(null),
+      wantMeters && local ? gpuComputeApps().then(gpuProcessMemory) : Promise.resolve(null),
     ]);
     if (!this.timer) return;
-    const online = queue !== null || stats !== null;
-    if (online) this.connect();
+    if (queue) this.connect();
     const running = queue?.queue_running?.length ?? 0;
     const fromComfy = comfyMemory(stats);
     const cpuNow = cpuTimes();
-    const cpu = this.local ? cpuPercent(this.cpu, cpuNow) : null;
+    const cpu = local && wantMeters ? cpuPercent(this.cpu, cpuNow) : null;
     this.cpu = cpuNow;
     const job = running > 0 ? this.job : idleJob;
     this.last = {
-      comfy: { online, running, pending: queue?.queue_pending?.length ?? 0, node: job.node, progress: job.progress },
-      host: {
-        name: this.local ? hostname() : this.url.hostname, local: this.local, cpu, gpu: gpu?.util ?? null,
+      comfy: { online: queue !== null, running, pending: queue?.queue_pending?.length ?? 0, node: job.node, progress: job.progress },
+      host: wantMeters ? {
+        name: local ? hostname() : this.url.hostname, local, cpu, gpu: gpu?.util ?? null,
         ram: ram ?? fromComfy.ram,
         vram: gpu ? { used: gpu.usedBytes, total: gpu.totalBytes } : fromComfy.vram,
         gpuProcesses: processes,
-      },
+      } : null,
     };
-    for (const listener of this.listeners) listener(this.last);
+    const now = Date.now();
+    for (const [listener, subscription] of this.listeners) {
+      // The loop runs at the fastest subscriber's pace; slower subscribers skip ticks.
+      if (now - subscription.sentAt < subscription.intervalMs - 100) continue;
+      subscription.sentAt = now;
+      listener(subscription.meters ? this.last : { ...this.last, host: null });
+    }
+    const interval = Math.min(...[...this.listeners.values()].map(({ intervalMs }) => intervalMs), maxIntervalMs);
+    this.schedule(Math.max(0, interval - (Date.now() - started)));
   }
 }

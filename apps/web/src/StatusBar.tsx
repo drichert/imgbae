@@ -37,14 +37,14 @@ function ramDetail(host: Status['host']): string | undefined {
 }
 const memoryDetail = (meter: Meter | null) => meter ? `${(meter.used / gib).toFixed(1)} / ${(meter.total / gib).toFixed(1)} GB` : undefined;
 
-export default function StatusBar() {
+export default function StatusBar({ intervalSeconds, meters }: { intervalSeconds: number; meters: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
 
   useEffect(() => {
     // EventSource reconnects by itself; hold the stream open only while the tab is visible.
     let source: EventSource | null = null;
     const open = () => {
-      source = new EventSource('/api/status/stream');
+      source = new EventSource(`/api/status/stream?interval=${intervalSeconds * 1000}&meters=${meters ? 1 : 0}`);
       source.onmessage = (event) => setStatus(JSON.parse(event.data as string) as Status);
       source.onerror = () => setStatus(null);
     };
@@ -56,7 +56,7 @@ export default function StatusBar() {
     onVisibility();
     document.addEventListener('visibilitychange', onVisibility);
     return () => { document.removeEventListener('visibilitychange', onVisibility); source?.close(); };
-  }, []);
+  }, [intervalSeconds, meters]);
 
   const { comfy, host } = status ?? {};
   const progress = comfy?.progress;

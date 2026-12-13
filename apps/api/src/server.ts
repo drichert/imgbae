@@ -8,7 +8,7 @@ import { InvalidSet, SetNotFound, SetStore, maxPathsPerRequest, normalizeSetName
 import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
-import { StatusMonitor, comfyUrl } from './status.js';
+import { StatusMonitor, comfyUrl, defaultIntervalMs, maxIntervalMs, minIntervalMs } from './status.js';
 import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
@@ -278,7 +278,12 @@ async function main(): Promise<void> {
   app.get('/api/status/stream', (request, reply) => {
     reply.hijack();
     reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    const unsubscribe = statusMonitor.subscribe((status) => reply.raw.write('data: ' + JSON.stringify(status) + '\n\n'));
+    const { interval, meters } = request.query as { interval?: string; meters?: string };
+    const intervalMs = Number.isFinite(Number(interval)) && interval ? Math.min(Math.max(Number(interval), minIntervalMs), maxIntervalMs) : defaultIntervalMs;
+    const unsubscribe = statusMonitor.subscribe(
+      (status) => reply.raw.write('data: ' + JSON.stringify(status) + '\n\n'),
+      { intervalMs, meters: meters !== '0' },
+    );
     request.raw.on('close', unsubscribe);
   });
   app.get('/api/capabilities', async (request) => ({
