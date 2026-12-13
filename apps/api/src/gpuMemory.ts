@@ -35,3 +35,43 @@ export function judgeGpuFit(model: { name: string; neededBytes: number; loaded: 
       `${(available / gib).toFixed(1)} GB available). Free some VRAM, such as by pausing ComfyUI, and try again.`,
   };
 }
+
+export type GpuUsage = { util: number; usedBytes: number; totalBytes: number };
+
+// Parses `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total` rows, reporting the busiest GPU's load and summed memory.
+export function parseGpuUsage(stdout: string): GpuUsage | null {
+  const rows = stdout.split('\n').map((line) => line.split(',').map((field) => Number(field.trim())))
+    .filter((row) => row.length === 3 && row.every((value) => Number.isFinite(value) && value >= 0));
+  if (!rows.length) return null;
+  return {
+    util: Math.max(...rows.map(([util]) => util)),
+    usedBytes: rows.reduce((sum, [, used]) => sum + used, 0) * 1024 ** 2,
+    totalBytes: rows.reduce((sum, [, , total]) => sum + total, 0) * 1024 ** 2,
+  };
+}
+
+export async function gpuUsage(): Promise<GpuUsage | null> {
+  try {
+    const { stdout } = await run('nvidia-smi', ['--query-gpu=utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'], { timeout: 3_000 });
+    return parseGpuUsage(stdout);
+  } catch { return null; }
+}
+
+export type ComputeApp = { pid: number; name: string; vramBytes: number };
+
+// Parses `nvidia-smi --query-compute-apps=pid,process_name,used_memory` rows.
+export function parseComputeApps(stdout: string): ComputeApp[] {
+  return stdout.split('\n').flatMap((line) => {
+    const [pid, name, used] = line.split(',').map((field) => field.trim());
+    const vram = Number(used);
+    return Number(pid) > 0 && name && Number.isFinite(vram) && vram >= 0
+      ? [{ pid: Number(pid), name: name.split('/').pop() || name, vramBytes: vram * 1024 ** 2 }] : [];
+  });
+}
+
+export async function gpuComputeApps(): Promise<ComputeApp[]> {
+  try {
+    const { stdout } = await run('nvidia-smi', ['--query-compute-apps=pid,process_name,used_memory', '--format=csv,noheader,nounits'], { timeout: 3_000 });
+    return parseComputeApps(stdout);
+  } catch { return []; }
+}
