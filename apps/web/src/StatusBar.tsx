@@ -3,12 +3,15 @@ import { useEffect, useState } from 'react';
 type Meter = { used: number; total: number };
 type Status = {
   comfy: { online: boolean; running: number; pending: number; node: string | null; progress: { value: number; max: number } | null };
-  host: { local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null };
+  host: {
+    name: string; local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null;
+    gpuProcesses: { name: string; ramBytes: number; vramBytes: number }[] | null;
+  };
 };
 
 const gib = 1024 ** 3;
 
-function Gauge({ label, percent, detail }: { label: string; percent: number | null; detail?: string }) {
+function Gauge({ label, percent, detail, part = null }: { label: string; percent: number | null; detail?: string; part?: number | null }) {
   if (percent === null) return null;
   const level = percent >= 90 ? ' hot' : percent >= 70 ? ' warm' : '';
   return (
@@ -16,6 +19,7 @@ function Gauge({ label, percent, detail }: { label: string; percent: number | nu
       <span className="gauge-label">{label}</span>
       <span className="gauge-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
         <span className={'gauge-fill' + level} style={{ width: percent + '%' }} />
+        {part !== null && <span className="gauge-part" style={{ width: Math.min(part, percent) + '%' }} />}
       </span>
       <span className="gauge-value">{percent}%</span>
     </div>
@@ -23,6 +27,14 @@ function Gauge({ label, percent, detail }: { label: string; percent: number | nu
 }
 
 const memoryPercent = (meter: Meter | null) => meter ? Math.round(100 * meter.used / meter.total) : null;
+function ramDetail(host: Status['host']): string | undefined {
+  const base = memoryDetail(host.ram);
+  const processes = host.gpuProcesses ?? [];
+  if (!base || !processes.length) return base;
+  const total = processes.reduce((sum, { ramBytes }) => sum + ramBytes, 0);
+  return `${base}\nGPU processes: ${(total / gib).toFixed(1)} GB\n` +
+    processes.map(({ name, ramBytes, vramBytes }) => `  ${name}: ${(ramBytes / gib).toFixed(1)} GB RAM, ${(vramBytes / gib).toFixed(1)} GB VRAM`).join('\n');
+}
 const memoryDetail = (meter: Meter | null) => meter ? `${(meter.used / gib).toFixed(1)} / ${(meter.total / gib).toFixed(1)} GB` : undefined;
 
 export default function StatusBar() {
@@ -67,10 +79,19 @@ export default function StatusBar() {
       <span className="status-spacer" />
       {host && (
         <>
+          <span className="status-host" title={host.local ? 'Meters show this machine, where ComfyUI runs'
+            : 'ComfyUI runs on another machine: only its VRAM and RAM are shown'}>{host.name}</span>
           <Gauge label="CPU" percent={host.cpu} />
           <Gauge label="GPU" percent={host.gpu} />
           <Gauge label="VRAM" percent={memoryPercent(host.vram)} detail={memoryDetail(host.vram)} />
-          <Gauge label="RAM" percent={memoryPercent(host.ram)} detail={memoryDetail(host.ram)} />
+          <Gauge label="RAM" percent={memoryPercent(host.ram)} detail={ramDetail(host)}
+            part={host.ram && host.gpuProcesses ? Math.round(100 * host.gpuProcesses.reduce((sum, { ramBytes }) => sum + ramBytes, 0) / host.ram.total) : null} />
+          {host.gpuProcesses && host.gpuProcesses.length > 0 && (
+            <span className="gauge-legend" title="System RAM held by processes using the GPU">
+              <span className="gauge-swatch" aria-hidden="true" />
+              GPU apps {(host.gpuProcesses.reduce((sum, { ramBytes }) => sum + ramBytes, 0) / gib).toFixed(1)} GB
+            </span>
+          )}
         </>
       )}
     </footer>

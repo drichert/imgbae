@@ -56,3 +56,22 @@ export async function gpuUsage(): Promise<GpuUsage | null> {
     return parseGpuUsage(stdout);
   } catch { return null; }
 }
+
+export type ComputeApp = { pid: number; name: string; vramBytes: number };
+
+// Parses `nvidia-smi --query-compute-apps=pid,process_name,used_memory` rows.
+export function parseComputeApps(stdout: string): ComputeApp[] {
+  return stdout.split('\n').flatMap((line) => {
+    const [pid, name, used] = line.split(',').map((field) => field.trim());
+    const vram = Number(used);
+    return Number(pid) > 0 && name && Number.isFinite(vram) && vram >= 0
+      ? [{ pid: Number(pid), name: name.split('/').pop() || name, vramBytes: vram * 1024 ** 2 }] : [];
+  });
+}
+
+export async function gpuComputeApps(): Promise<ComputeApp[]> {
+  try {
+    const { stdout } = await run('nvidia-smi', ['--query-compute-apps=pid,process_name,used_memory', '--format=csv,noheader,nounits'], { timeout: 3_000 });
+    return parseComputeApps(stdout);
+  } catch { return []; }
+}

@@ -1,14 +1,15 @@
 import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
-import { cpus, freemem, networkInterfaces, totalmem } from 'node:os';
-import { gpuUsage } from './gpuMemory.js';
+import { cpus, freemem, hostname, networkInterfaces, totalmem } from 'node:os';
+import { gpuComputeApps, gpuUsage, type ComputeApp } from './gpuMemory.js';
 
 export type JobProgress = { value: number; max: number };
 export type JobState = { running: boolean; node: string | null; progress: JobProgress | null };
 export type Meter = { used: number; total: number };
+export type GpuProcess = { name: string; ramBytes: number; vramBytes: number };
 export type Status = {
   comfy: { online: boolean; running: number; pending: number; node: string | null; progress: JobProgress | null };
-  host: { local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null };
+  host: { name: string; local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null; gpuProcesses: GpuProcess[] | null };
 };
 
 export const idleJob: JobState = { running: false, node: null, progress: null };
@@ -72,6 +73,25 @@ export async function ramUsage(): Promise<Meter> {
     if (available >= 0 && available <= total) return { used: total - available, total };
   } catch { /* not Linux */ }
   return { used: total - freemem(), total };
+}
+
+// Resident system memory of the processes using the GPU, merged by name (ComfyUI and Ollama often run several workers).
+export async function gpuProcessMemory(apps: ComputeApp[]): Promise<GpuProcess[]> {
+  const rows = await Promise.all(apps.map(async (app) => {
+    try {
+      const kb = Number(/^VmRSS:\s+(\d+) kB/m.exec(await readFile(`/proc/${app.pid}/status`, 'utf8'))?.[1]);
+      return Number.isFinite(kb) ? { name: app.name, ramBytes: kb * 1024, vramBytes: app.vramBytes } : null;
+    } catch { return null; }
+  }));
+  const merged = new Map<string, GpuProcess>();
+  for (const row of rows) {
+    if (!row) continue;
+    const entry = merged.get(row.name) ?? { name: row.name, ramBytes: 0, vramBytes: 0 };
+    entry.ramBytes += row.ramBytes;
+    entry.vramBytes += row.vramBytes;
+    merged.set(row.name, entry);
+  }
+  return [...merged.values()].sort((a, b) => b.ramBytes - a.ramBytes);
 }
 
 const asMeter = (total: unknown, free: unknown): Meter | null =>
@@ -144,11 +164,12 @@ export class StatusMonitor {
 
   private async tick() {
     this.local ??= await isLocalHost(this.url.hostname);
-    const [queue, stats, gpu, ram] = await Promise.all([
+    const [queue, stats, gpu, ram, processes] = await Promise.all([
       this.getJson('/queue').catch(() => null) as Promise<{ queue_running?: unknown[]; queue_pending?: unknown[] } | null>,
       this.getJson('/system_stats').catch(() => null),
       this.local ? gpuUsage() : Promise.resolve(null),
       this.local ? ramUsage() : Promise.resolve(null),
+      this.local ? gpuComputeApps().then(gpuProcessMemory) : Promise.resolve(null),
     ]);
     if (!this.timer) return;
     const online = queue !== null || stats !== null;
@@ -162,9 +183,10 @@ export class StatusMonitor {
     this.last = {
       comfy: { online, running, pending: queue?.queue_pending?.length ?? 0, node: job.node, progress: job.progress },
       host: {
-        local: this.local, cpu, gpu: gpu?.util ?? null,
+        name: this.local ? hostname() : this.url.hostname, local: this.local, cpu, gpu: gpu?.util ?? null,
         ram: ram ?? fromComfy.ram,
         vram: gpu ? { used: gpu.usedBytes, total: gpu.totalBytes } : fromComfy.vram,
+        gpuProcesses: processes,
       },
     };
     for (const listener of this.listeners) listener(this.last);

@@ -292,10 +292,15 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .status-spacer{flex:1}
 .gauge{display:flex;align-items:center;gap:6px}
 .gauge-label{width:34px;text-align:right;color:#8a8d9b}
-.gauge-track{width:64px;height:6px;border-radius:3px;background:#292b33;overflow:hidden}
+.gauge-track{position:relative;width:64px;height:6px;border-radius:3px;background:#292b33;overflow:hidden}
+.gauge-part{position:absolute;left:0;top:0;height:100%;background:#5fbf8a;transition:width .5s}
+.gauge-legend{display:flex;align-items:center;gap:5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gauge-swatch{width:8px;height:8px;border-radius:2px;background:#5fbf8a}
 .gauge-fill{display:block;height:100%;background:#7b8cd6;transition:width .5s}
 .gauge-fill.warm{background:#d6a85b}
 .gauge-fill.hot{background:#d9645b}
 .gauge-value{width:32px;font-variant-numeric:tabular-nums}
-@media (max-width:760px){.gauge-track{display:none}.gauge-value{width:auto}.status-progress{display:none}}
+@media (max-width:760px){.gauge-legend{display:none}.gauge-track{display:none}.gauge-value{width:auto}.status-progress{display:none}}
 @media (prefers-reduced-motion:reduce){.status-progress-fill.indeterminate{animation:none;width:100%;opacity:.5}}
+.status-host{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8e9eb;font-weight:600}
+@media (max-width:760px){.status-host{display:none}}
