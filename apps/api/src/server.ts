@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { hasComfyUiMetadata, readPngTextMetadata } from './comfyui.js';
 import { estimateLoadedBytes, freeGpuBytes, judgeGpuFit, type LoadedModel } from './gpuMemory.js';
 import { StatusMonitor, comfyUrl, defaultIntervalMs, maxIntervalMs, minIntervalMs } from './status.js';
-import { UpscaleRejected, listUpscaleModels, upscaleImage, upscaleScale } from './upscale.js';
+import { UpscaleRejected, listUpscaleModels, loadPrintPresets, upscaleImage, upscaleScale } from './upscale.js';
 import { createReadStream, type Stats } from 'node:fs';
 import { lstat, realpath, readdir } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -153,6 +153,7 @@ async function main(): Promise<void> {
   const legacyRoot = rootsByName.get('');
 
   const deleteRoots = resolveDeleteRoots(config, rootsByName);
+  const printPresets = loadPrintPresets();
   const upscaleBinary = process.env.IMGBAE_REALESRGAN?.trim() || config.realesrgan;
   if (upscaleBinary !== undefined && (typeof upscaleBinary !== 'string' || !isAbsolute(upscaleBinary))) {
     throw new Error('IMGBAE_REALESRGAN and the config realesrgan property must be an absolute path to realesrgan-ncnn-vulkan.');
@@ -296,11 +297,11 @@ async function main(): Promise<void> {
       }),
     },
     upscale: upscaleBinary
-      ? { scale: upscaleScale, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
+      ? { scale: upscaleScale, printPresets, models: await listUpscaleModels(upscaleBinary).catch((cause: unknown) => {
         request.log.warn({ err: cause }, 'Could not list upscale models');
         return [];
       }) }
-      : { scale: upscaleScale, models: [] },
+      : { scale: upscaleScale, printPresets, models: [] },
   }));
 
   app.get('/api/roots', async () => ({
@@ -676,17 +677,23 @@ async function main(): Promise<void> {
   });
 
   let upscaling = false;
-  app.post<{ Querystring: PathQuery & { model?: string } }>('/api/upscale', async (request, reply) => {
+  app.post<{ Querystring: PathQuery & { model?: string; print?: string; crop?: string } }>('/api/upscale', async (request, reply) => {
     if (!upscaleBinary) return reply.code(403).send({ error: 'Upscaling is not configured on this server.' });
     const { root, file } = await imageFile(request.query.path);
     if (typeof request.query.model !== 'string') return reply.code(400).send({ error: 'Choose an upscale model.' });
+    let downscale: { width: number; height: number; crop: boolean } | undefined;
+    if (request.query.print !== undefined) {
+      const preset = printPresets.find(({ name }) => name === request.query.print);
+      if (!preset) return reply.code(400).send({ error: 'Unknown print size.' });
+      downscale = { width: preset.dim_px[0], height: preset.dim_px[1], crop: request.query.crop === 'true' };
+    }
     if (upscaling) return reply.code(429).send({ error: 'Another upscale is running. Try again shortly.' });
     upscaling = true;
     const controller = new AbortController();
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
     try {
-      const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal);
+      const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal, downscale);
       const path = publicPath(root, join(dirname(file), result.name));
       await tagStore.set(path, ['upscale']);
       return { ...result, path };

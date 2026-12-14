@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
-import ImageUpscale from './ImageUpscale';
+import ImageUpscale, { type PrintPreset } from './ImageUpscale';
 import MetadataViewer from './MetadataViewer';
 import StatusBar from './StatusBar';
 import LibrarySearch from './LibrarySearch';
@@ -183,7 +183,7 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('info');
   const [deleteRoots, setDeleteRoots] = useState<string[]>([]);
-  const [upscale, setUpscale] = useState<{ scale: number; models: string[] }>({ scale: 4, models: [] });
+  const [upscale, setUpscale] = useState<{ scale: number; models: string[]; printPresets: PrintPreset[] }>({ scale: 4, models: [], printPresets: [] });
   const [visionModel, setVisionModel] = useState('');
   const [visionModels, setVisionModels] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<LibraryItem | null>(null);
@@ -257,14 +257,14 @@ export default function App() {
     fetch('/api/capabilities', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Capabilities unavailable');
-        return await response.json() as { deleteRoots: string[]; vision?: { model: string; models?: string[] }; upscale?: { scale: number; models: string[] } };
+        return await response.json() as { deleteRoots: string[]; vision?: { model: string; models?: string[] }; upscale?: { scale: number; models: string[]; printPresets?: PrintPreset[] } };
       })
       .then(({ deleteRoots, upscale, vision }) => {
         if (vision && typeof vision.model === 'string') setVisionModel(vision.model);
         if (vision && Array.isArray(vision.models)) setVisionModels(vision.models);
         if (controller.signal.aborted) return;
         if (Array.isArray(deleteRoots)) setDeleteRoots(deleteRoots);
-        if (upscale && Array.isArray(upscale.models)) setUpscale(upscale);
+        if (upscale && Array.isArray(upscale.models)) setUpscale({ ...upscale, printPresets: Array.isArray(upscale.printPresets) ? upscale.printPresets : [] });
       })
       .catch(() => { /* Default to read-only if capabilities are unavailable. */ });
     return () => controller.abort();
@@ -1249,7 +1249,7 @@ export default function App() {
             </div>
             <div role="tabpanel" id="inspector-panel-gpu" aria-labelledby="inspector-tab-gpu" hidden={inspectorTab !== 'gpu'}>
               {upscale.models.length > 0 && <ImageUpscale key={resourceUrl('upscale', selectedItem)} url={resourceUrl('upscale', selectedItem)}
-                models={upscale.models} scale={upscale.scale} onDone={() => setReloadVersion((version) => version + 1)} />}
+                models={upscale.models} scale={upscale.scale} printPresets={upscale.printPresets} onDone={() => setReloadVersion((version) => version + 1)} />}
               {descriptionEnabled && <ImageDescription key={resourceUrl('description', selectedItem)} url={resourceUrl('description', selectedItem)} model={visionModel} models={visionModels} />}
             </div>
           </aside>
