@@ -217,6 +217,7 @@ export default function App() {
   const [tagError, setTagError] = useState('');
   const [savingTags, setSavingTags] = useState(false);
   const listingKeyRef = useRef('');
+  const settingsRef = useRef<HTMLDetailsElement>(null);
   const [details, setDetails] = useState<ImageDetails | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(storedNotifications);
   const [pageSize, setPageSize] = useState(storedPageSize);
@@ -824,6 +825,25 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [viewerEmpty, selected]);
 
+  // Clicking outside the settings menu or pressing Escape closes it. Escape is handled in the capture phase so it
+  // doesn't also close the viewer or clear a selection.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const el = settingsRef.current;
+      if (el?.open && event.target instanceof Node && !el.contains(event.target)) el.open = false;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const el = settingsRef.current;
+      if (event.key === 'Escape' && el?.open) { el.open = false; event.stopPropagation(); }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, []);
+
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -954,7 +974,7 @@ export default function App() {
           </nav>
           <div className="topbar-actions">
             <span className="read-only"><span className="status-dot" /> READ ONLY</span>
-            <details className="settings">
+            <details className="settings" ref={settingsRef}>
               <summary aria-label="Settings" title="Settings"><Settings size={19} aria-hidden="true" /></summary>
               <div className="settings-panel">
                 <label>
