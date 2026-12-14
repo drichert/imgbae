@@ -274,8 +274,8 @@ async function main(): Promise<void> {
   }
   app.get('/api/health', async () => ({ ok: true }));
 
-  // Server-sent events: ComfyUI job progress plus host load, once a second while a page is open.
-  const statusMonitor = new StatusMonitor(comfyUrl(config));
+  // Server-sent events: ComfyUI and Ollama status plus host load, once a second while a page is open.
+  const statusMonitor = new StatusMonitor(comfyUrl(config), ollamaUrl);
   app.get('/api/status/stream', (request, reply) => {
     reply.hijack();
     reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });

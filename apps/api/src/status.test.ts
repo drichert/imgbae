@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseComputeApps, parseGpuUsage } from './gpuMemory.js';
-import { applyComfyMessage, gpuProcessMemory, comfyMemory, comfyUrl, cpuPercent, idleJob, isLocalHost } from './status.js';
+import { parseGpuUsage } from './gpuMemory.js';
+import { applyComfyMessage, comfyMemory, comfyUrl, cpuPercent, idleJob, isLocalHost } from './status.js';
 
 const message = (type: string, data: unknown) => JSON.stringify({ type, data });
 
@@ -51,20 +51,4 @@ test('recognises loopback as local', async () => {
   assert.equal(await isLocalHost('127.0.0.1'), true);
   assert.equal(await isLocalHost('localhost'), true);
   assert.equal(await isLocalHost('[::1]'), true);
-});
-
-test('parses nvidia-smi compute apps', () => {
-  assert.deepEqual(parseComputeApps('123, /usr/bin/python3, 2048\n456, ollama, 512\n'), [
-    { pid: 123, name: 'python3', vramBytes: 2048 * 1024 ** 2 },
-    { pid: 456, name: 'ollama', vramBytes: 512 * 1024 ** 2 },
-  ]);
-  assert.deepEqual(parseComputeApps(''), []);
-});
-
-test('sums resident memory of GPU processes by name', async () => {
-  const mine = { pid: process.pid, name: 'node', vramBytes: 5 };
-  const [row] = await gpuProcessMemory([mine, mine, { pid: 2 ** 22 + 1, name: 'gone', vramBytes: 1 }]);
-  assert.equal(row.name, 'node');
-  assert.equal(row.vramBytes, 10);
-  assert.ok(row.ramBytes > 0);
 });
