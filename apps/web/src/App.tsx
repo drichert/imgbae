@@ -59,6 +59,7 @@ const folderRefreshMs = 5000;
 const pageSizes = [48, 96, 192, 384]; // keep in step with pageSizes in the API
 const pageSizeKey = 'imgbae.pageSize';
 const viewerSkipKey = 'imgbae.viewerSkip';
+const afterDeleteKey = 'imgbae.viewerAfterDelete';
 const descriptionEnabledKey = 'imgbae.descriptionEnabled';
 const notificationKey = 'imgbae.newFileNotifications';
 const statusBarKey = 'imgbae.statusBar';
@@ -92,6 +93,11 @@ type ViewerSkip = 'same' | 'next';
 function storedViewerSkip(): ViewerSkip {
   try { return localStorage.getItem(viewerSkipKey) === 'next' ? 'next' : 'same'; }
   catch { return 'same'; }
+}
+type AfterDelete = 'next' | 'empty';
+function storedAfterDelete(): AfterDelete {
+  try { return localStorage.getItem(afterDeleteKey) === 'empty' ? 'empty' : 'next'; }
+  catch { return 'next'; }
 }
 function storedDescriptionEnabled(): boolean {
   try { return localStorage.getItem(descriptionEnabledKey) !== 'false'; }
@@ -217,6 +223,10 @@ export default function App() {
   const [notificationsHelpOpen, setNotificationsHelpOpen] = useState(false);
   const [skipHelpOpen, setSkipHelpOpen] = useState(false);
   const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
+  const [afterDelete, setAfterDelete] = useState(storedAfterDelete);
+  const [afterDeleteHelpOpen, setAfterDeleteHelpOpen] = useState(false);
+  // The viewer stays open, with no image, after its last image was deleted (or by the "empty" setting).
+  const [viewerEmpty, setViewerEmpty] = useState(false);
   const [descriptionEnabled, setDescriptionEnabled] = useState(storedDescriptionEnabled);
   const [statusBarEnabled, setStatusBarEnabled] = useState(() => storedFlag(statusBarKey));
   const [statusMeters, setStatusMeters] = useState(() => storedFlag(statusMetersKey));
@@ -460,6 +470,12 @@ export default function App() {
     catch { /* The setting still applies for this visit. */ }
   }
 
+  function changeAfterDelete(choice: AfterDelete) {
+    setAfterDelete(choice);
+    try { localStorage.setItem(afterDeleteKey, choice); }
+    catch { /* The setting still applies for this visit. */ }
+  }
+
   function changeStatusSetting<T>(key: string, value: T, set: (value: T) => void) {
     set(value);
     try { localStorage.setItem(key, String(value)); } catch { /* storage unavailable; the choice just won't persist */ }
@@ -534,7 +550,12 @@ export default function App() {
       const result = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) throw new Error(result.error || 'Unable to delete image (' + response.status + ')');
       setDeleteTarget(null);
-      setSelected(null);
+      if (selected) {
+        const index = images.findIndex((item) => item.path === target.path);
+        const neighbour = afterDelete === 'next' ? images[index + 1] ?? images[index - 1] : undefined;
+        setViewerEmpty(!neighbour);
+        setSelected(neighbour ? neighbour.path : null);
+      }
       setToast({ message: target.name + ' deleted permanently' });
       setReloadVersion((version) => version + 1);
     } catch (cause) {
@@ -794,6 +815,15 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [bulkTagging, bulkTagSaving]);
 
+  useEffect(() => { if (selected) setViewerEmpty(false); }, [selected]);
+
+  useEffect(() => {
+    if (!viewerEmpty || selected) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setViewerEmpty(false); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [viewerEmpty, selected]);
+
   useEffect(() => {
     if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -945,6 +975,18 @@ export default function App() {
                   onClick={() => setSkipHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
                 </div>
                 {skipHelpOpen && <p>Where the image viewer goes after the last image (or before the first) on a page.</p>}
+                <div className="setting-row">
+                <label>
+                  After deleting in viewer
+                  <select value={afterDelete} onChange={(event) => changeAfterDelete(event.target.value as AfterDelete)}>
+                    <option value="next">Show next image</option>
+                    <option value="empty">Stay open, empty</option>
+                  </select>
+                </label>
+                <button type="button" className="help-button" aria-label="About After deleting in viewer" aria-expanded={afterDeleteHelpOpen}
+                  onClick={() => setAfterDeleteHelpOpen((open) => !open)}><HelpCircle size={16} aria-hidden="true" /></button>
+                </div>
+                {afterDeleteHelpOpen && <p>What the image viewer shows after you delete the image it is displaying. It stays open either way; with “empty” it shows no image until you close it.</p>}
                 <hr />
                 <label>
                   <input type="checkbox" checked={descriptionEnabled}
@@ -1138,6 +1180,21 @@ export default function App() {
           : toast.message}</div>}
       </div>
 
+
+      {viewerEmpty && !selectedItem && <div className="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" onClick={() => setViewerEmpty(false)}>
+        <div className="viewer-header" onClick={(event) => event.stopPropagation()}>
+          <div className="viewer-title"><ImageIcon size={18} /><span>No image</span></div>
+          <div className="viewer-actions">
+            <button className="icon-button" aria-label="Close image viewer" onClick={() => setViewerEmpty(false)}><X size={22} /></button>
+          </div>
+        </div>
+        <div className="viewer-body" onClick={(event) => event.stopPropagation()}>
+          <div className="viewer-canvas"><p>Image deleted</p></div>
+        </div>
+        <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
+          <span><kbd>Esc</kbd> close</span>
+        </div>
+      </div>}
 
       {selectedItem && <div className="lightbox" role="dialog" aria-modal="true" aria-label={'Viewing ' + selectedItem.name} onClick={() => setSelected(null)}>
         <div className="viewer-header" onClick={(event) => event.stopPropagation()}>
