@@ -1,15 +1,15 @@
 import { lookup } from 'node:dns/promises';
 import { readFile } from 'node:fs/promises';
 import { cpus, freemem, hostname, networkInterfaces, totalmem } from 'node:os';
-import { gpuComputeApps, gpuUsage, type ComputeApp } from './gpuMemory.js';
+import { gpuUsage } from './gpuMemory.js';
 
 export type JobProgress = { value: number; max: number };
 export type JobState = { running: boolean; node: string | null; progress: JobProgress | null };
 export type Meter = { used: number; total: number };
-export type GpuProcess = { name: string; ramBytes: number; vramBytes: number };
 export type Status = {
   comfy: { online: boolean; running: number; pending: number; node: string | null; progress: JobProgress | null };
-  host: { name: string; local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null; gpuProcesses: GpuProcess[] | null } | null;
+  ollama: { online: boolean; loaded: number };
+  host: { name: string; local: boolean; cpu: number | null; gpu: number | null; ram: Meter | null; vram: Meter | null } | null;
 };
 
 export const idleJob: JobState = { running: false, node: null, progress: null };
@@ -75,25 +75,6 @@ export async function ramUsage(): Promise<Meter> {
   return { used: total - freemem(), total };
 }
 
-// Resident system memory of the processes using the GPU, merged by name (ComfyUI and Ollama often run several workers).
-export async function gpuProcessMemory(apps: ComputeApp[]): Promise<GpuProcess[]> {
-  const rows = await Promise.all(apps.map(async (app) => {
-    try {
-      const kb = Number(/^VmRSS:\s+(\d+) kB/m.exec(await readFile(`/proc/${app.pid}/status`, 'utf8'))?.[1]);
-      return Number.isFinite(kb) ? { name: app.name, ramBytes: kb * 1024, vramBytes: app.vramBytes } : null;
-    } catch { return null; }
-  }));
-  const merged = new Map<string, GpuProcess>();
-  for (const row of rows) {
-    if (!row) continue;
-    const entry = merged.get(row.name) ?? { name: row.name, ramBytes: 0, vramBytes: 0 };
-    entry.ramBytes += row.ramBytes;
-    entry.vramBytes += row.vramBytes;
-    merged.set(row.name, entry);
-  }
-  return [...merged.values()].sort((a, b) => b.ramBytes - a.ramBytes);
-}
-
 const asMeter = (total: unknown, free: unknown): Meter | null =>
   typeof total === 'number' && typeof free === 'number' && total > 0 ? { used: total - free, total } : null;
 
@@ -122,7 +103,7 @@ export class StatusMonitor {
   private local: boolean | null = null;
   private last: Status | null = null;
 
-  constructor(private readonly url: URL) {}
+  constructor(private readonly url: URL, private readonly ollamaUrl: string) {}
 
   subscribe(listener: (status: Status) => void, options: Subscription): () => void {
     const first = !this.listeners.size;
@@ -177,12 +158,13 @@ export class StatusMonitor {
     this.local ??= await isLocalHost(this.url.hostname);
     const local = this.local;
     const wantMeters = [...this.listeners.values()].some(({ meters }) => meters);
-    const [queue, stats, gpu, ram, processes] = await Promise.all([
+    const [queue, stats, gpu, ram, ollama] = await Promise.all([
       this.getJson('/queue').catch(() => null) as Promise<{ queue_running?: unknown[]; queue_pending?: unknown[] } | null>,
       wantMeters && !local ? this.getJson('/system_stats').catch(() => null) : Promise.resolve(null),
       wantMeters && local ? gpuUsage() : Promise.resolve(null),
       wantMeters && local ? ramUsage() : Promise.resolve(null),
-      wantMeters && local ? gpuComputeApps().then(gpuProcessMemory) : Promise.resolve(null),
+      fetch(new URL('/api/ps', this.ollamaUrl), { signal: AbortSignal.timeout(2_000) })
+        .then((response) => response.ok ? response.json() as Promise<{ models?: unknown[] }> : null).catch(() => null),
     ]);
     if (!this.timer) return;
     if (queue) this.connect();
@@ -194,11 +176,11 @@ export class StatusMonitor {
     const job = running > 0 ? this.job : idleJob;
     this.last = {
       comfy: { online: queue !== null, running, pending: queue?.queue_pending?.length ?? 0, node: job.node, progress: job.progress },
+      ollama: { online: ollama !== null, loaded: Array.isArray(ollama?.models) ? ollama.models.length : 0 },
       host: wantMeters ? {
         name: local ? hostname() : this.url.hostname, local, cpu, gpu: gpu?.util ?? null,
         ram: ram ?? fromComfy.ram,
         vram: gpu ? { used: gpu.usedBytes, total: gpu.totalBytes } : fromComfy.vram,
-        gpuProcesses: processes,
       } : null,
     };
     const now = Date.now();
