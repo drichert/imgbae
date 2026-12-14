@@ -17,8 +17,8 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
 
   async function upscale() {
     if (pending.current) return;
-    if (downscale && !(Number(width) >= 1 && Number(height) >= 1)) {
-      setError('Enter a downscale width and height.');
+    if (downscale && !(Number(width) >= 1 || Number(height) >= 1)) {
+      setError('Enter a downscale width or height.');
       return;
     }
     const controller = new AbortController();
@@ -28,7 +28,7 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
     setResult(null);
     try {
       const response = await fetch(url + '&model=' + encodeURIComponent(model)
-        + (downscale ? `&width=${width}&height=${height}&crop=${crop}` : ''), { method: 'POST', signal: controller.signal });
+        + (downscale ? `&width=${Number(width) || 0}&height=${Number(height) || 0}&crop=${crop}` : ''), { method: 'POST', signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Upscaling failed.');
       setResult(data.name);
@@ -51,14 +51,14 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
     </label>
     <label className="upscale-check">
       <input type="checkbox" checked={downscale} disabled={loading} onChange={(event) => setDownscale(event.target.checked)} />
-      <span>Then downscale (Lanczos, keeps aspect ratio)</span>
+      <span>Then resize to target size (Lanczos, keeps aspect ratio)</span>
     </label>
     {downscale && <div className="upscale-downscale">
       <div className="upscale-size">
-        <input type="number" min={1} step={1} inputMode="numeric" aria-label="Width" placeholder="Width" value={width}
+        <input type="number" min={0} step={1} inputMode="numeric" aria-label="Width" placeholder="Auto" value={width}
           disabled={loading} onChange={(event) => setWidth(event.target.value)} />
         <span aria-hidden="true">×</span>
-        <input type="number" min={1} step={1} inputMode="numeric" aria-label="Height" placeholder="Height" value={height}
+        <input type="number" min={0} step={1} inputMode="numeric" aria-label="Height" placeholder="Auto" value={height}
           disabled={loading} onChange={(event) => setHeight(event.target.value)} />
         <span>px</span>
       </div>
@@ -66,7 +66,7 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
         <input type="checkbox" checked={crop} disabled={loading} onChange={(event) => setCrop(event.target.checked)} />
         <span>Center crop to exact size</span>
       </label>
-      <p className="description-help">{crop ? 'Fills the size, trimming the overflow evenly from the edges.' : 'Fits inside the size; one side may be smaller.'}</p>
+      <p className="description-help">{crop ? 'Trims the image evenly to the target aspect ratio, then resizes to exactly this size.' : 'Fits inside the size. Leave a side on Auto to derive it from the aspect ratio.'}</p>
     </div>}
     <button type="button" disabled={loading} onClick={() => void upscale()}>
       {loading ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}

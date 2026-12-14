@@ -7,15 +7,37 @@ import sharp from 'sharp';
 export const upscaleScale = 4;
 const maxDownscaleSide = 16384;
 
+// width/height of 0 mean "derive from the aspect ratio", as in ComfyUI's Upscale Image node.
 export interface Downscale { width: number; height: number; crop: boolean }
+export interface DownscalePlan { width: number; height: number; region?: { x: number; y: number; width: number; height: number } }
 
-// Lanczos downscale with ImageMagick. Aspect ratio is always preserved: either the image fits inside the box,
-// or (crop) it fills the box and the overflow is trimmed evenly from both sides.
-export function downscaleArgs(input: string, output: string, { width, height, crop }: Downscale): string[] {
-  const box = `${width}x${height}`;
-  return crop
-    ? [input, '-filter', 'Lanczos', '-resize', box + '^', '-gravity', 'center', '-extent', box, '+repage', output]
-    : [input, '-filter', 'Lanczos', '-resize', box, '+repage', output];
+// Mirrors ComfyUI's Upscale Image node: with crop "center" the source is first trimmed evenly to the target aspect
+// ratio, then resized to exactly the target. Without crop and with both sides given, the image is fitted inside the
+// target so the aspect ratio is still preserved (ComfyUI would stretch).
+export function planDownscale(sourceWidth: number, sourceHeight: number, { width, height, crop }: Downscale): DownscalePlan {
+  if (width === 0 && height === 0) throw new UpscaleRejected('Enter a downscale width or height.');
+  if (width === 0) return { width: Math.max(1, Math.round(height * sourceWidth / sourceHeight)), height };
+  if (height === 0) return { width, height: Math.max(1, Math.round(width * sourceHeight / sourceWidth)) };
+  if (!crop) {
+    const scale = Math.min(width / sourceWidth, height / sourceHeight);
+    return { width: Math.max(1, Math.round(sourceWidth * scale)), height: Math.max(1, Math.round(sourceHeight * scale)) };
+  }
+  const sourceAspect = sourceWidth / sourceHeight;
+  const targetAspect = width / height;
+  let x = 0;
+  let y = 0;
+  if (sourceAspect > targetAspect) x = Math.round((sourceWidth - sourceWidth * (targetAspect / sourceAspect)) / 2);
+  else if (sourceAspect < targetAspect) y = Math.round((sourceHeight - sourceHeight * (sourceAspect / targetAspect)) / 2);
+  return { width, height, region: { x, y, width: sourceWidth - x * 2, height: sourceHeight - y * 2 } };
+}
+
+export function downscaleArgs(input: string, output: string, plan: DownscalePlan): string[] {
+  const { region } = plan;
+  return [
+    input, '-filter', 'Lanczos',
+    ...(region ? ['-crop', `${region.width}x${region.height}+${region.x}+${region.y}`, '+repage'] : []),
+    '-resize', `${plan.width}x${plan.height}!`, '+repage', output,
+  ];
 }
 
 function runMagick(args: string[], signal: AbortSignal): Promise<void> {
@@ -71,8 +93,8 @@ export async function upscaleImage(
   if (downscale) {
     const { width, height } = downscale;
     for (const side of [width, height]) {
-      if (!Number.isInteger(side) || side < 1 || side > maxDownscaleSide) {
-        throw new UpscaleRejected(`Downscale width and height must be whole numbers from 1 to ${maxDownscaleSide}.`);
+      if (!Number.isInteger(side) || side < 0 || side > maxDownscaleSide) {
+        throw new UpscaleRejected(`Downscale width and height must be whole numbers from 0 to ${maxDownscaleSide}.`);
       }
     }
   }
@@ -97,12 +119,10 @@ export async function upscaleImage(
     let stem = basename(file, extname(file)) + '-' + model + '-' + upscaleScale + 'x';
     if (downscale) {
       const meta = await sharp(output).metadata();
-      if (downscale.width > meta.width || downscale.height > meta.height) {
-        throw new UpscaleRejected(`Downscale size must not exceed the upscaled image (${meta.width}×${meta.height}).`);
-      }
+      const plan = planDownscale(meta.width, meta.height, downscale);
       result = join(work, 'down.png');
-      await runMagick(downscaleArgs(output, result, downscale), signal);
-      stem += `-${downscale.width}x${downscale.height}${downscale.crop ? '-crop' : ''}`;
+      await runMagick(downscaleArgs(output, result, plan), signal);
+      stem += `-${plan.width}x${plan.height}`;
     }
     return { name: await copyUnique(result, dirname(file), stem), model };
   } finally {
