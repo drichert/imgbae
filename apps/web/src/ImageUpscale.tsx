@@ -51,7 +51,7 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
     </label>
     <label className="upscale-check">
       <input type="checkbox" checked={downscale} disabled={loading} onChange={(event) => setDownscale(event.target.checked)} />
-      <span>Then resize to target size (Lanczos, keeps aspect ratio)</span>
+      <span>Downscale (post)</span>
     </label>
     {downscale && <div className="upscale-downscale">
       <div className="upscale-size">
