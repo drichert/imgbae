@@ -1,10 +1,31 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { copyFile, constants, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 
 export const upscaleScale = 4;
+const maxDownscaleSide = 16384;
+
+export interface Downscale { width: number; height: number; crop: boolean }
+
+// Lanczos downscale with ImageMagick. Aspect ratio is always preserved: either the image fits inside the box,
+// or (crop) it fills the box and the overflow is trimmed evenly from both sides.
+export function downscaleArgs(input: string, output: string, { width, height, crop }: Downscale): string[] {
+  const box = `${width}x${height}`;
+  return crop
+    ? [input, '-filter', 'Lanczos', '-resize', box + '^', '-gravity', 'center', '-extent', box, '+repage', output]
+    : [input, '-filter', 'Lanczos', '-resize', box, '+repage', output];
+}
+
+function runMagick(args: string[], signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile('magick', args, { signal, timeout: 120_000 }, (error, _stdout, stderr) => {
+      if (error) reject(new Error('magick failed: ' + (stderr || error.message).slice(-2000)));
+      else resolve();
+    });
+  });
+}
 const animeVideoPrefix = 'realesr-animevideov3';
 
 export class UpscaleRejected extends Error {
@@ -44,9 +65,17 @@ async function copyUnique(source: string, directory: string, stem: string): Prom
 
 // Writes a new PNG beside the original and returns its file name. The original is never modified.
 export async function upscaleImage(
-  binary: string, file: string, model: string, signal: AbortSignal,
+  binary: string, file: string, model: string, signal: AbortSignal, downscale?: Downscale,
 ): Promise<{ name: string; model: string }> {
   if (!(await listUpscaleModels(binary)).includes(model)) throw new UpscaleRejected('Unknown upscale model.');
+  if (downscale) {
+    const { width, height } = downscale;
+    for (const side of [width, height]) {
+      if (!Number.isInteger(side) || side < 1 || side > maxDownscaleSide) {
+        throw new UpscaleRejected(`Downscale width and height must be whole numbers from 1 to ${maxDownscaleSide}.`);
+      }
+    }
+  }
   const work = await mkdtemp(join(tmpdir(), 'imgbae-upscale-'));
   try {
     // Convert first so formats the tool cannot read (AVIF, HEIC, GIF) and EXIF orientation are handled.
@@ -64,8 +93,18 @@ export async function upscaleImage(
       child.on('close', (code) => code === 0 ? resolve() : reject(new Error('realesrgan exited with ' + code + ': ' + stderr)));
     });
 
-    const stem = basename(file, extname(file)) + '-' + model + '-' + upscaleScale + 'x';
-    return { name: await copyUnique(output, dirname(file), stem), model };
+    let result = output;
+    let stem = basename(file, extname(file)) + '-' + model + '-' + upscaleScale + 'x';
+    if (downscale) {
+      const meta = await sharp(output).metadata();
+      if (downscale.width > meta.width || downscale.height > meta.height) {
+        throw new UpscaleRejected(`Downscale size must not exceed the upscaled image (${meta.width}×${meta.height}).`);
+      }
+      result = join(work, 'down.png');
+      await runMagick(downscaleArgs(output, result, downscale), signal);
+      stem += `-${downscale.width}x${downscale.height}${downscale.crop ? '-crop' : ''}`;
+    }
+    return { name: await copyUnique(result, dirname(file), stem), model };
   } finally {
     await rm(work, { recursive: true, force: true });
   }

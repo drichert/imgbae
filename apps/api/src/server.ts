@@ -676,17 +676,25 @@ async function main(): Promise<void> {
   });
 
   let upscaling = false;
-  app.post<{ Querystring: PathQuery & { model?: string } }>('/api/upscale', async (request, reply) => {
+  app.post<{ Querystring: PathQuery & { model?: string; width?: string; height?: string; crop?: string } }>('/api/upscale', async (request, reply) => {
     if (!upscaleBinary) return reply.code(403).send({ error: 'Upscaling is not configured on this server.' });
     const { root, file } = await imageFile(request.query.path);
     if (typeof request.query.model !== 'string') return reply.code(400).send({ error: 'Choose an upscale model.' });
+    const { width, height, crop } = request.query;
+    let downscale: { width: number; height: number; crop: boolean } | undefined;
+    if (width !== undefined || height !== undefined) {
+      if (!/^\d{1,5}$/.test(width ?? '') || !/^\d{1,5}$/.test(height ?? '')) {
+        return reply.code(400).send({ error: 'Downscale width and height must be whole numbers.' });
+      }
+      downscale = { width: Number(width), height: Number(height), crop: crop === 'true' };
+    }
     if (upscaling) return reply.code(429).send({ error: 'Another upscale is running. Try again shortly.' });
     upscaling = true;
     const controller = new AbortController();
     const cancel = () => controller.abort();
     reply.raw.once('close', cancel);
     try {
-      const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal);
+      const result = await upscaleImage(upscaleBinary, file, request.query.model, controller.signal, downscale);
       const path = publicPath(root, join(dirname(file), result.name));
       await tagStore.set(path, ['upscale']);
       return { ...result, path };
