@@ -60,6 +60,7 @@ const pageSizes = [48, 96, 192, 384]; // keep in step with pageSizes in the API
 const pageSizeKey = 'imgbae.pageSize';
 const viewerSkipKey = 'imgbae.viewerSkip';
 const afterDeleteKey = 'imgbae.viewerAfterDelete';
+const gridSizeKey = 'imgbae.gridSize';
 const descriptionEnabledKey = 'imgbae.descriptionEnabled';
 const notificationKey = 'imgbae.newFileNotifications';
 const statusBarKey = 'imgbae.statusBar';
@@ -93,6 +94,13 @@ type ViewerSkip = 'same' | 'next';
 function storedViewerSkip(): ViewerSkip {
   try { return localStorage.getItem(viewerSkipKey) === 'next' ? 'next' : 'same'; }
   catch { return 'same'; }
+}
+type GridSize = 'small' | 'medium' | 'large';
+function storedGridSize(): GridSize {
+  try {
+    const saved = localStorage.getItem(gridSizeKey);
+    return saved === 'medium' || saved === 'large' ? saved : 'small';
+  } catch { return 'small'; }
 }
 type AfterDelete = 'next' | 'empty';
 function storedAfterDelete(): AfterDelete {
@@ -225,6 +233,7 @@ export default function App() {
   const [skipHelpOpen, setSkipHelpOpen] = useState(false);
   const [viewerSkip, setViewerSkip] = useState(storedViewerSkip);
   const [afterDelete, setAfterDelete] = useState(storedAfterDelete);
+  const [gridSize, setGridSize] = useState(storedGridSize);
   const [afterDeleteHelpOpen, setAfterDeleteHelpOpen] = useState(false);
   // The viewer stays open, with no image, after its last image was deleted (or by the "empty" setting).
   const [viewerEmpty, setViewerEmpty] = useState<{ prev?: string; next?: string; deleted: string } | null>(null);
@@ -462,6 +471,12 @@ export default function App() {
     setPageSize(size);
     setPage(0);
     try { localStorage.setItem(pageSizeKey, String(size)); }
+    catch { /* The setting still applies for this visit. */ }
+  }
+
+  function changeGridSize(size: GridSize) {
+    setGridSize(size);
+    try { localStorage.setItem(gridSizeKey, size); }
     catch { /* The setting still applies for this visit. */ }
   }
 
@@ -994,6 +1009,14 @@ export default function App() {
                     {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
                   </select>
                 </label>
+                <label>
+                  Grid size
+                  <select value={gridSize} onChange={(event) => changeGridSize(event.target.value as GridSize)}>
+                    <option value="small">Small</option>
+                    <option value="medium">Medium</option>
+                    <option value="large">Large</option>
+                  </select>
+                </label>
                 <div className="setting-row">
                 <label>
                   Viewer skip
@@ -1128,7 +1151,7 @@ export default function App() {
             <p>{filter ? 'Try a different filename filter.' : search ? 'Try fewer search criteria.' : 'Navigate to another folder to find images.'}</p>
           </div>}
 
-          <div className="gallery">
+          <div className={`gallery grid-${gridSize}`}>
             {folderStacks.map((stack) => (
               <div key={stack[0].path} className="folder-stack">
                 {stack.map((item) => (
