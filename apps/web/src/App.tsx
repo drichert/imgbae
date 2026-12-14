@@ -977,11 +977,6 @@ export default function App() {
             );
           })}
         </nav>
-        <div className="side-footer">
-          <div className="side-label">MILESTONE 01</div>
-          <p>Browse and view</p>
-          <small>Read-only mode</small>
-        </div>
       </aside>
 
       <main className="workspace">
@@ -999,7 +994,6 @@ export default function App() {
             </ol>
           </nav>
           <div className="topbar-actions">
-            <span className="read-only"><span className="status-dot" /> READ ONLY</span>
             <details className="settings" ref={settingsRef}>
               <summary aria-label="Settings" title="Settings"><Settings size={19} aria-hidden="true" /></summary>
               <div className="settings-panel">
