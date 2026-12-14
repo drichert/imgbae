@@ -67,6 +67,12 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .sort-wrap button{width:42px;display:grid;place-items:center}
 .counter{font-size:12px;color:#818593}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(177px,1fr));gap:17px}
+.gallery.grid-medium{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.gallery.grid-large{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+.grid-medium .tile-preview{height:235px}
+.grid-large .tile-preview{height:320px}
+.grid-medium .folder-stack{min-height:306px}
+.grid-large .folder-stack{min-height:388px}
 .tile{display:flex;flex-direction:column;align-items:stretch;background:#1a1c22;border:1px solid #292c34;border-radius:12px;padding:0;overflow:hidden;color:inherit;text-align:left;min-width:0;transition:border-color .15s ease,transform .15s ease}
 .tile:not(:disabled):hover,.tile-cell:hover>.tile:not(:disabled){border-color:#737a9f;transform:translateY(-2px)}
 /* Tile actions are siblings of the tile button, since links and buttons can't nest inside buttons. */
@@ -131,7 +137,7 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;border-radius:4px;padding:3px 5px}
 .divider-dot{margin:0 8px;color:#5e636f}
 @media(max-width:900px){.sidebar{width:164px;padding:24px 10px}.identity{margin:0 5px 30px}.brand,.sidebar .side-label,.side-footer{display:none}.topbar{padding:14px 23px}.content{padding:38px 23px}.inspector{width:450px;padding:22px 18px}}
-@media(max-width:680px){.sidebar{display:none}.topbar{padding:13px 17px;min-height:60px}.content{padding:30px 17px}.gallery{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}.tile-preview{height:130px}.folder-stack{min-height:201px}.toolbar{flex-wrap:wrap}.counter{width:100%}.filter-wrap{width:100%}.viewer-body{flex-direction:column;overflow-y:auto}.viewer-canvas{min-height:250px;padding:22px 51px}.viewer-canvas img{max-height:60vh}.inspector{width:auto;border-left:0;border-top:1px solid #30313a;padding:18px 22px}.viewer-footer{display:none}}
+@media(max-width:680px){.sidebar{display:none}.topbar{padding:13px 17px;min-height:60px}.content{padding:30px 17px}.gallery{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}.tile-preview{height:130px}.gallery.grid-medium{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.gallery.grid-large{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.grid-medium .tile-preview{height:170px}.grid-large .tile-preview{height:250px}.grid-medium .folder-stack{min-height:241px}.grid-large .folder-stack{min-height:321px}.folder-stack{min-height:201px}.toolbar{flex-wrap:wrap}.counter{width:100%}.filter-wrap{width:100%}.viewer-body{flex-direction:column;overflow-y:auto}.viewer-canvas{min-height:250px;padding:22px 51px}.viewer-canvas img{max-height:60vh}.inspector{width:auto;border-left:0;border-top:1px solid #30313a;padding:18px 22px}.viewer-footer{display:none}}
 
 /* Evidence badges are informational, never interactive or a proof of authenticity. */
 .provenance-chip{display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 14px);padding:5px 8px;border-radius:6px;background:#212d3fe8;border:1px solid #617dacc7;color:#d9e8ff;font-size:10px;font-weight:640;line-height:1.15;letter-spacing:.1px;white-space:nowrap;pointer-events:none}
