@@ -226,7 +226,7 @@ export default function App() {
   const [afterDelete, setAfterDelete] = useState(storedAfterDelete);
   const [afterDeleteHelpOpen, setAfterDeleteHelpOpen] = useState(false);
   // The viewer stays open, with no image, after its last image was deleted (or by the "empty" setting).
-  const [viewerEmpty, setViewerEmpty] = useState(false);
+  const [viewerEmpty, setViewerEmpty] = useState<{ prev?: string; next?: string; deleted: string } | null>(null);
   const [descriptionEnabled, setDescriptionEnabled] = useState(storedDescriptionEnabled);
   const [statusBarEnabled, setStatusBarEnabled] = useState(() => storedFlag(statusBarKey));
   const [statusMeters, setStatusMeters] = useState(() => storedFlag(statusMetersKey));
@@ -553,7 +553,7 @@ export default function App() {
       if (selected) {
         const index = images.findIndex((item) => item.path === target.path);
         const neighbour = afterDelete === 'next' ? images[index + 1] ?? images[index - 1] : undefined;
-        setViewerEmpty(!neighbour);
+        setViewerEmpty(neighbour ? null : { prev: images[index - 1]?.path, next: images[index + 1]?.path, deleted: target.path });
         setSelected(neighbour ? neighbour.path : null);
       }
       setToast({ message: target.name + ' deleted permanently' });
@@ -815,14 +815,25 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [bulkTagging, bulkTagSaving]);
 
-  useEffect(() => { if (selected) setViewerEmpty(false); }, [selected]);
+  useEffect(() => { if (selected) setViewerEmpty(null); }, [selected]);
 
   useEffect(() => {
     if (!viewerEmpty || selected) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setViewerEmpty(false); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setViewerEmpty(null); return; }
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      if (deleteTarget || bulkDeleteItems || namingSet || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      event.preventDefault();
+      const remaining = images.filter((item) => item.path !== viewerEmpty.deleted);
+      const target = event.key === 'ArrowLeft'
+        ? viewerEmpty.prev ?? remaining[remaining.length - 1]?.path
+        : viewerEmpty.next ?? remaining[0]?.path;
+      if (target) setSelected(target);
+    };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [viewerEmpty, selected]);
+  }, [viewerEmpty, selected, images, deleteTarget, bulkDeleteItems, namingSet]);
 
   useEffect(() => {
     if (!selected) return;
@@ -1181,18 +1192,18 @@ export default function App() {
       </div>
 
 
-      {viewerEmpty && !selectedItem && <div className="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" onClick={() => setViewerEmpty(false)}>
+      {viewerEmpty && !selectedItem && <div className="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" onClick={() => setViewerEmpty(null)}>
         <div className="viewer-header" onClick={(event) => event.stopPropagation()}>
           <div className="viewer-title"><ImageIcon size={18} /><span>No image</span></div>
           <div className="viewer-actions">
-            <button className="icon-button" aria-label="Close image viewer" onClick={() => setViewerEmpty(false)}><X size={22} /></button>
+            <button className="icon-button" aria-label="Close image viewer" onClick={() => setViewerEmpty(null)}><X size={22} /></button>
           </div>
         </div>
         <div className="viewer-body" onClick={(event) => event.stopPropagation()}>
           <div className="viewer-canvas"><p>Image deleted</p></div>
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
-          <span><kbd>Esc</kbd> close</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate · <kbd>Esc</kbd> close</span>
         </div>
       </div>}
 
