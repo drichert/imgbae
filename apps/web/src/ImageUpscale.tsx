@@ -1,15 +1,19 @@
 import { Loader2, Maximize2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-export default function ImageUpscale({ url, models, scale, onDone }: {
-  url: string; models: string[]; scale: number; onDone: () => void;
+export interface PrintPreset { name: string; dim_in: [number, number]; dpi: number; dim_px: [number, number] }
+
+const presetLabel = ({ name, dim_in, dpi, dim_px }: PrintPreset) =>
+  `${name} -- ${dim_in[0]}x${dim_in[1]} in. @ ${dpi} DPI -- ${dim_px[0]}x${dim_px[1]} px`;
+
+export default function ImageUpscale({ url, models, scale, printPresets, onDone }: {
+  url: string; models: string[]; scale: number; printPresets: PrintPreset[]; onDone: () => void;
 }) {
   const pending = useRef<AbortController | null>(null);
   const [model, setModel] = useState(models[0]);
   const [downscale, setDownscale] = useState(false);
-  const [width, setWidth] = useState('');
-  const [height, setHeight] = useState('');
-  const [crop, setCrop] = useState(false);
+  const [preset, setPreset] = useState(printPresets[0]?.name ?? '');
+  const [crop, setCrop] = useState(true);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -17,10 +21,6 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
 
   async function upscale() {
     if (pending.current) return;
-    if (downscale && !(Number(width) >= 1 || Number(height) >= 1)) {
-      setError('Enter a downscale width or height.');
-      return;
-    }
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
@@ -28,7 +28,7 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
     setResult(null);
     try {
       const response = await fetch(url + '&model=' + encodeURIComponent(model)
-        + (downscale ? `&width=${Number(width) || 0}&height=${Number(height) || 0}&crop=${crop}` : ''), { method: 'POST', signal: controller.signal });
+        + (downscale ? `&print=${encodeURIComponent(preset)}&crop=${crop}` : ''), { method: 'POST', signal: controller.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Upscaling failed.');
       setResult(data.name);
@@ -49,25 +49,25 @@ export default function ImageUpscale({ url, models, scale, onDone }: {
         {models.map((name) => <option key={name} value={name}>{name}</option>)}
       </select>
     </label>
-    <label className="upscale-check">
-      <input type="checkbox" checked={downscale} disabled={loading} onChange={(event) => setDownscale(event.target.checked)} />
-      <span>Downscale (post)</span>
-    </label>
-    {downscale && <div className="upscale-downscale">
-      <div className="upscale-size">
-        <input type="number" min={0} step={1} inputMode="numeric" aria-label="Width" placeholder="Auto" value={width}
-          disabled={loading} onChange={(event) => setWidth(event.target.value)} />
-        <span aria-hidden="true">×</span>
-        <input type="number" min={0} step={1} inputMode="numeric" aria-label="Height" placeholder="Auto" value={height}
-          disabled={loading} onChange={(event) => setHeight(event.target.value)} />
-        <span>px</span>
-      </div>
+    {printPresets.length > 0 && <>
       <label className="upscale-check">
-        <input type="checkbox" checked={crop} disabled={loading} onChange={(event) => setCrop(event.target.checked)} />
-        <span>Center crop to exact size</span>
+        <input type="checkbox" checked={downscale} disabled={loading} onChange={(event) => setDownscale(event.target.checked)} />
+        <span>Downscale for print</span>
       </label>
-      <p className="description-help">{crop ? 'Trims the image evenly to the target aspect ratio, then resizes to exactly this size.' : 'Fits inside the size. Leave a side on Auto to derive it from the aspect ratio.'}</p>
-    </div>}
+      {downscale && <div className="upscale-downscale">
+        <label>
+          <span>Print size</span>
+          <select value={preset} disabled={loading} onChange={(event) => setPreset(event.target.value)}>
+            {printPresets.map((item) => <option key={item.name} value={item.name}>{presetLabel(item)}</option>)}
+          </select>
+        </label>
+        <label className="upscale-check">
+          <input type="checkbox" checked={crop} disabled={loading} onChange={(event) => setCrop(event.target.checked)} />
+          <span>Center crop to exact size</span>
+        </label>
+        <p className="description-help">{crop ? 'Trims the image evenly to the print aspect ratio, then resizes to exactly this size (Lanczos).' : 'Fits inside the print size, keeping the aspect ratio (Lanczos).'}</p>
+      </div>}
+    </>}
     <button type="button" disabled={loading} onClick={() => void upscale()}>
       {loading ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
       {loading ? 'Upscaling…' : 'Create upscaled copy'}

@@ -1,10 +1,40 @@
 import { execFile, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { copyFile, constants, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import sharp from 'sharp';
 
 export const upscaleScale = 4;
+
+export interface PrintPreset { name: string; dim_in: [number, number]; dpi: number; dim_px: [number, number] }
+
+const isPair = (value: unknown, integer: boolean): value is [number, number] => Array.isArray(value) && value.length === 2
+  && value.every((side) => typeof side === 'number' && side > 0 && side <= 16384 && (!integer || Number.isInteger(side)));
+
+export function parsePrintPresets(text: string, source: string): PrintPreset[] {
+  let data: unknown;
+  try { data = JSON.parse(text); } catch { throw new Error(source + ' must contain valid JSON.'); }
+  if (!Array.isArray(data)) throw new Error(source + ' must contain an array of presets.');
+  const names = new Set<string>();
+  return data.map((entry: unknown, index) => {
+    const preset = entry as Partial<PrintPreset> | null;
+    const where = `${source} preset ${index + 1}`;
+    if (typeof preset?.name !== 'string' || !preset.name.trim() || names.has(preset.name)) {
+      throw new Error(where + ' needs a unique "name".');
+    }
+    if (!isPair(preset.dim_in, false)) throw new Error(where + ' needs "dim_in": [width, height] in inches.');
+    if (typeof preset.dpi !== 'number' || !(preset.dpi > 0)) throw new Error(where + ' needs a positive "dpi".');
+    if (!isPair(preset.dim_px, true)) throw new Error(where + ' needs "dim_px": [width, height] in whole pixels.');
+    names.add(preset.name);
+    return { name: preset.name, dim_in: preset.dim_in, dpi: preset.dpi, dim_px: preset.dim_px };
+  });
+}
+
+export function loadPrintPresets(): PrintPreset[] {
+  const url = new URL('../downscale_print.json', import.meta.url);
+  return parsePrintPresets(readFileSync(url, 'utf8'), 'downscale_print.json');
+}
 const maxDownscaleSide = 16384;
 
 // width/height of 0 mean "derive from the aspect ratio", as in ComfyUI's Upscale Image node.

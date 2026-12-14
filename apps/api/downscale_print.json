@@ -1,0 +1,4 @@
+[
+  { "name": "US Trade 6x9 (full bleed)", "dim_in": [6.25, 9.25], "dpi": 300, "dim_px": [1875, 2775] },
+  { "name": "US Trade 6x9 (no bleed)", "dim_in": [6, 9], "dpi": 300, "dim_px": [1800, 2700] }
+]
