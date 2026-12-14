@@ -64,14 +64,18 @@ test('rejects invalid downscale sizes', async () => {
   );
 });
 
-test('ships the US Trade print presets', () => {
-  assert.deepEqual(loadPrintPresets().map(({ name, dim_in, dpi, dim_px }) => [name, dim_in, dpi, dim_px]), [
-    ['US Trade 6x9 (full bleed)', [6.25, 9.25], 300, [1875, 2775]],
-    ['US Trade 6x9 (no bleed)', [6, 9], 300, [1800, 2700]],
+test('ships the US Trade print presets and Instagram sizes', () => {
+  assert.deepEqual(loadPrintPresets().map(({ name, dim_px, print_specs }) => [name, dim_px, print_specs]), [
+    ['US Trade 6x9 (full bleed)', [1875, 2775], { dim_in: [6.25, 9.25], dpi: 300 }],
+    ['US Trade 6x9 (no bleed)', [1800, 2700], { dim_in: [6, 9], dpi: 300 }],
+    ['Instagram Portrait (4:5)', [1080, 1350], undefined],
+    ['Instagram Tall Portrait (3:4)', [1080, 1440], undefined],
   ]);
 });
 
 test('rejects malformed print presets', () => {
   assert.throws(() => parsePrintPresets('{}', 'x.json'), /array/);
-  assert.throws(() => parsePrintPresets('[{"name":"a","dim_in":[1,1],"dpi":300,"dim_px":[1.5,2]}]', 'x.json'), /dim_px/);
+  assert.throws(() => parsePrintPresets('[{"name":"a","dim_px":[1.5,2]}]', 'x.json'), /dim_px/);
+  assert.throws(() => parsePrintPresets('[{"name":"a","dim_px":[1,2],"print_specs":{"dim_in":[1,1],"dpi":0}}]', 'x.json'), /dpi/);
+  assert.throws(() => parsePrintPresets('[{"name":"a","dim_px":[1,2],"print_specs":{"dpi":300}}]', 'x.json'), /dim_in/);
 });

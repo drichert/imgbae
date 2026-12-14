@@ -1,4 +1,6 @@
 [
-  { "name": "US Trade 6x9 (full bleed)", "dim_in": [6.25, 9.25], "dpi": 300, "dim_px": [1875, 2775] },
-  { "name": "US Trade 6x9 (no bleed)", "dim_in": [6, 9], "dpi": 300, "dim_px": [1800, 2700] }
+  { "name": "US Trade 6x9 (full bleed)", "dim_px": [1875, 2775], "print_specs": { "dim_in": [6.25, 9.25], "dpi": 300 } },
+  { "name": "US Trade 6x9 (no bleed)", "dim_px": [1800, 2700], "print_specs": { "dim_in": [6, 9], "dpi": 300 } },
+  { "name": "Instagram Portrait (4:5)", "dim_px": [1080, 1350] },
+  { "name": "Instagram Tall Portrait (3:4)", "dim_px": [1080, 1440] }
 ]

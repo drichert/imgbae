@@ -7,7 +7,8 @@ import sharp from 'sharp';
 
 export const upscaleScale = 4;
 
-export interface PrintPreset { name: string; dim_in: [number, number]; dpi: number; dim_px: [number, number] }
+export interface PrintSpecs { dim_in: [number, number]; dpi: number }
+export interface PrintPreset { name: string; dim_px: [number, number]; print_specs?: PrintSpecs }
 
 const isPair = (value: unknown, integer: boolean): value is [number, number] => Array.isArray(value) && value.length === 2
   && value.every((side) => typeof side === 'number' && side > 0 && side <= 16384 && (!integer || Number.isInteger(side)));
@@ -23,11 +24,13 @@ export function parsePrintPresets(text: string, source: string): PrintPreset[] {
     if (typeof preset?.name !== 'string' || !preset.name.trim() || names.has(preset.name)) {
       throw new Error(where + ' needs a unique "name".');
     }
-    if (!isPair(preset.dim_in, false)) throw new Error(where + ' needs "dim_in": [width, height] in inches.');
-    if (typeof preset.dpi !== 'number' || !(preset.dpi > 0)) throw new Error(where + ' needs a positive "dpi".');
     if (!isPair(preset.dim_px, true)) throw new Error(where + ' needs "dim_px": [width, height] in whole pixels.');
     names.add(preset.name);
-    return { name: preset.name, dim_in: preset.dim_in, dpi: preset.dpi, dim_px: preset.dim_px };
+    const specs = preset.print_specs;
+    if (specs === undefined) return { name: preset.name, dim_px: preset.dim_px };
+    if (!isPair(specs?.dim_in, false)) throw new Error(where + ' "print_specs" needs "dim_in": [width, height] in inches.');
+    if (typeof specs.dpi !== 'number' || !(specs.dpi > 0)) throw new Error(where + ' "print_specs" needs a positive "dpi".');
+    return { name: preset.name, dim_px: preset.dim_px, print_specs: { dim_in: specs.dim_in, dpi: specs.dpi } };
   });
 }
 

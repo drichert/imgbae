@@ -1,10 +1,12 @@
 import { HelpCircle, Loader2, Maximize2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-export interface PrintPreset { name: string; dim_in: [number, number]; dpi: number; dim_px: [number, number] }
+export interface PrintPreset { name: string; dim_px: [number, number]; print_specs?: { dim_in: [number, number]; dpi: number } }
 
-const presetLabel = ({ name, dim_in, dpi, dim_px }: PrintPreset) =>
-  `${name} | ${dim_in[0]}x${dim_in[1]} in. @ ${dpi} DPI | ${dim_px[0]}x${dim_px[1]} px`;
+const presetLabel = ({ name, dim_px, print_specs }: PrintPreset) =>
+  print_specs
+    ? `${name} | ${print_specs.dim_in[0]}x${print_specs.dim_in[1]} in. @ ${print_specs.dpi} DPI | ${dim_px[0]}x${dim_px[1]} px`
+    : `${name} | ${dim_px[0]}x${dim_px[1]} px`;
 
 export default function ImageUpscale({ url, models, scale, printPresets, onDone }: {
   url: string; models: string[]; scale: number; printPresets: PrintPreset[]; onDone: () => void;
@@ -54,7 +56,7 @@ export default function ImageUpscale({ url, models, scale, printPresets, onDone 
       <div className="upscale-check-row">
         <label className="upscale-check">
           <input type="checkbox" checked={downscale} disabled={loading} onChange={(event) => setDownscale(event.target.checked)} />
-          <span>Downscale for print</span>
+          <span>Downscale for print/platform</span>
         </label>
         <button type="button" className="help-button" aria-label="About Downscale for print" aria-expanded={helpOpen}
           onClick={() => setHelpOpen((open) => !open)}><HelpCircle size={14} aria-hidden="true" /></button>
