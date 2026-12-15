@@ -1,8 +1,10 @@
+import { Heart, Images as BrandIcon } from 'lucide-react';
+import Appearance, { AppearanceProvider } from './Appearance';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Heart, Settings, Tag, Trash2, Workflow, X,
-} from 'lucide-react';
+  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Tag, Trash2, Workflow, X,
+} from './Icons';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
 import ImageUpscale, { type PrintPreset } from './ImageUpscale';
@@ -184,6 +186,10 @@ function adjacentTile(tiles: HTMLElement[], current: number, key: string): numbe
 }
 
 export default function App() {
+  return <AppearanceProvider><Browser /></AppearanceProvider>;
+}
+
+function Browser() {
   const [folder, setFolder] = useState(currentHashPath);
   const [roots, setRoots] = useState<LibraryRoot[]>([]);
   const [page, setPage] = useState(0);
@@ -1012,7 +1018,7 @@ export default function App() {
   return (
     <div className={'shell' + (statusBarEnabled ? ' with-status' : '')}>
       <aside className="sidebar">
-        <div className="identity"><span className="mark"><Images size={23} strokeWidth={1.8} /></span>
+        <div className="identity"><span className="mark"><BrandIcon size={23} strokeWidth={1.8} /></span>
           <span className="brand">imgbae<span className="brand-dot">.</span></span>
         </div>
         <div className="side-label">WORKSPACE</div>
@@ -1066,6 +1072,7 @@ export default function App() {
             <details className="settings" ref={settingsRef}>
               <summary aria-label="Settings" title="Settings"><Settings size={19} aria-hidden="true" /></summary>
               <div className="settings-panel">
+                <Appearance />
                 <label>
                   Images per page
                   <select value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}>
