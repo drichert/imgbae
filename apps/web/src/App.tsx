@@ -1,3 +1,4 @@
+import SessionGate from './Session';
 import { Heart, Images as BrandIcon } from 'lucide-react';
 import Appearance, { AppearanceProvider } from './Appearance';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -186,10 +187,10 @@ function adjacentTile(tiles: HTMLElement[], current: number, key: string): numbe
 }
 
 export default function App() {
-  return <AppearanceProvider><Browser /></AppearanceProvider>;
+  return <AppearanceProvider><SessionGate>{logout => <Browser logout={logout} />}</SessionGate></AppearanceProvider>;
 }
 
-function Browser() {
+function Browser({ logout }: { logout?: () => void }) {
   const [folder, setFolder] = useState(currentHashPath);
   const [roots, setRoots] = useState<LibraryRoot[]>([]);
   const [page, setPage] = useState(0);
@@ -1072,6 +1073,7 @@ function Browser() {
             <details className="settings" ref={settingsRef}>
               <summary aria-label="Settings" title="Settings"><Settings size={19} aria-hidden="true" /></summary>
               <div className="settings-panel">
+                {logout && <><button className="sign-out" onClick={logout}>Sign out</button><hr /></>}
                 <Appearance />
                 <label>
                   Images per page

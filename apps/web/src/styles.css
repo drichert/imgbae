@@ -502,3 +502,15 @@ kbd{font:inherit;font-size:10px;background:var(--control);border:1px solid var(-
 .tile-star:hover,.star-button:hover{color:#e58fa3;border-color:#e58fa3;background:color-mix(in srgb,#e58fa3 14%,var(--panel))}
 .tile-star:hover svg,.star-button:hover svg{fill:currentColor;fill-opacity:.25}
 .tile-star.on:hover svg,.star-button.on:hover svg{fill-opacity:1}
+
+.sign-in { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.sign-in form { display: grid; width: min(340px,100%); gap: 10px; padding: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.sign-in h1 { display: flex; align-items: center; margin: 0 0 16px; font-size: 26px; letter-spacing: -1.5px; }
+.sign-in .mark { margin-right: 10px; }
+.sign-in label { font-size: 14px; color: var(--secondary); }
+.sign-in input, .sign-in button, .sign-out { min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px; color: var(--text); background: var(--page); }
+.sign-in button { margin-top: 6px; background: var(--accent); color: var(--page); font-weight: 600; }
+.sign-out { width: 100%; background: var(--control); }
+.sign-out:hover { background: var(--hover); }
+.sign-in [role=alert], .logout-error { color: var(--danger); font-size: 14px; }
+.logout-error { position: fixed; bottom: 44px; left: 16px; background: var(--panel); padding: 12px; z-index: 100; }

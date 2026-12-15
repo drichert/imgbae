@@ -1,3 +1,4 @@
+import { installAuth } from './auth.js';
 import fastify from 'fastify';
 import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
@@ -196,6 +197,7 @@ async function main(): Promise<void> {
   }
 
   const app = fastify({ logger: true });
+  const sessionSignal = installAuth(app, process.env.IMGBAE_PASSWORD_HASH ?? config.passwordHash);
   const metadataCache = new Map<string, boolean>();
 
   async function metadataFor(file: string, size: number, modified: number): Promise<boolean> {
@@ -283,14 +285,20 @@ async function main(): Promise<void> {
   const statusMonitor = new StatusMonitor(comfyUrl(config), ollamaUrl);
   app.get('/api/status/stream', (request, reply) => {
     reply.hijack();
-    reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    reply.raw.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     const { interval, meters } = request.query as { interval?: string; meters?: string };
     const intervalMs = Number.isFinite(Number(interval)) && interval ? Math.min(Math.max(Number(interval), minIntervalMs), maxIntervalMs) : defaultIntervalMs;
     const unsubscribe = statusMonitor.subscribe(
       (status) => reply.raw.write('data: ' + JSON.stringify(status) + '\n\n'),
       { intervalMs, meters: meters !== '0' },
     );
-    request.raw.on('close', unsubscribe);
+    const signal = sessionSignal(request);
+    const end = () => reply.raw.end();
+    signal?.addEventListener('abort', end, { once: true });
+    reply.raw.on('close', () => {
+      signal?.removeEventListener('abort', end);
+      unsubscribe();
+    });
   });
   app.get('/api/capabilities', async (request) => ({
     deleteRoots: [...deleteRoots],
