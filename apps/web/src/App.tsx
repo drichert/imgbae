@@ -926,7 +926,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile, P/R/C select the page, the row or the column, and F hearts the hovered or focused one.
+  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile, P/R select the page or the row, and F hearts the hovered or focused one.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -941,16 +941,13 @@ export default function App() {
         setChecked(new Set(tiles.map((tile) => tile.dataset.path!)));
         return;
       }
-      if (lower === 'r' || lower === 'c') {
-        // Rows and columns are found by tile position, so they follow the gallery's current width.
+      if (lower === 'r') {
+        // Rows are found by tile position, so they follow the gallery's current width.
         const anchor = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]') ?? tiles[current];
         if (!anchor) return;
         event.preventDefault();
         const box = anchor.getBoundingClientRect();
-        const same = lower === 'r'
-          ? (tile: HTMLElement) => Math.abs(tile.getBoundingClientRect().top - box.top) < 2
-          : (tile: HTMLElement) => Math.abs(tile.getBoundingClientRect().left - box.left) < 2;
-        setChecked(new Set(tiles.filter(same).map((tile) => tile.dataset.path!)));
+        setChecked(new Set(tiles.filter((tile) => Math.abs(tile.getBoundingClientRect().top - box.top) < 2).map((tile) => tile.dataset.path!)));
         lastCheckedRef.current = anchor.dataset.path ?? null;
         return;
       }
