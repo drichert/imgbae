@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Tag, Trash2, Workflow, X,
+  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Star, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -18,6 +18,7 @@ type LibraryItem = {
   modifiedAt: string;
   hasComfyUiMetadata: boolean;
   tags?: string[];
+  starred?: boolean;
   width?: number | null;
   height?: number | null;
 };
@@ -785,6 +786,26 @@ export default function App() {
     if (added.length) void saveTags(item, [...(item.tags ?? []), ...added]);
   }
 
+  async function toggleStar(item: LibraryItem) {
+    const starred = !item.starred;
+    try {
+      const response = await fetch('/api/stars', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: item.path, starred }),
+        cache: 'no-store',
+      });
+      const result = await response.json().catch(() => ({})) as { error?: string; starred?: boolean };
+      if (!response.ok || result.starred === undefined) throw new Error(result.error || 'Unable to save star (' + response.status + ')');
+      const saved = result.starred;
+      setBrowse((current) => current && {
+        ...current, items: current.items.map((entry) => entry.path === item.path ? { ...entry, starred: saved } : entry),
+      });
+    } catch (cause) {
+      setToast({ message: cause instanceof Error ? cause.message : 'Unable to save star' });
+    }
+  }
+
   function searchTag(tag: string) {
     changeSearch(new URLSearchParams({ tag }).toString());
   }
@@ -887,6 +908,9 @@ export default function App() {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         moveViewer(event.key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.key === 's' || event.key === 'S') {
+        const item = images.find((entry) => entry.path === selected);
+        if (item) { event.preventDefault(); void toggleStar(item); }
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -965,6 +989,10 @@ export default function App() {
               </button>
             );
           })}
+          <button className={'side-entry root-entry' + (search === 'starred=1' ? ' active' : '')}
+            aria-current={search === 'starred=1' ? 'page' : undefined} onClick={() => changeSearch('starred=1')}>
+            <Star size={17} strokeWidth={1.7} aria-hidden="true" /> <span>Starred</span>
+          </button>
           {sets.length > 0 && <div className="side-label side-sets-label">SETS</div>}
           {sets.map((entry) => {
             const active = search === new URLSearchParams({ set: entry.id }).toString();
@@ -1202,6 +1230,11 @@ export default function App() {
                       {checked.has(item.path) && <Check size={14} />}
                     </button>
                   )}
+                  {item.kind === 'image' && <button type="button" className={'tile-star' + (item.starred ? ' on' : '')}
+                    aria-pressed={Boolean(item.starred)} aria-label={(item.starred ? 'Unstar ' : 'Star ') + item.name}
+                    title={item.starred ? 'Unstar' : 'Star'} onClick={() => void toggleStar(item)}>
+                    <Star size={15} fill={item.starred ? 'currentColor' : 'none'} />
+                  </button>}
                   {item.kind === 'image' && <div className="tile-actions">
                     <a className="tile-action" href={downloadUrl(item)} download={item.name}
                       aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>
@@ -1264,6 +1297,11 @@ export default function App() {
                 {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
               </select>
             </span>
+            <button className={'icon-button star-button' + (selectedItem.starred ? ' on' : '')} aria-pressed={Boolean(selectedItem.starred)}
+              aria-label={(selectedItem.starred ? 'Unstar ' : 'Star ') + selectedItem.name}
+              title={selectedItem.starred ? 'Unstar (S)' : 'Star (S)'} onClick={() => void toggleStar(selectedItem)}>
+              <Star size={20} fill={selectedItem.starred ? 'currentColor' : 'none'} />
+            </button>
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
               aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
             {canDelete(selectedItem) && (
@@ -1361,7 +1399,7 @@ export default function App() {
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
           <span>{selectedIndex + 1} / {images.length} images on this page</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>S</kbd> star <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
 

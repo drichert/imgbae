@@ -97,6 +97,10 @@ Open an image and use **Tags** in the Info tab. Type and press Enter (or separat
 
 Both are stored outside your image folders and library: tags in a single JSON file (default `~/.local/share/imgbae/tags.json`, or under `XDG_DATA_HOME`) and notes in `notes.json` beside it. They are keyed by library path, so renaming or moving a file outside imgbae detaches its tags and note. Deleting an image in imgbae removes them. Back these files up if they matter to you.
 
+## Stars
+
+Click the star on a grid tile, or the star in the viewer (or press `S`), to star an image. The **Starred** entry in the sidebar lists every starred image across the library. Stars are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae unstars it.
+
 ## Sets
 
 Check one or more tiles and use **Add to Set** in the selection bar (the viewer has the same button for the open image): pick an existing set or **New set**. A new set asks for a name, suggesting `Set 1`, `Set 2`, and so on (up to 80 characters; leaving it blank uses the suggestion). Adding an image already in the set does nothing, and deleting an image in imgbae removes it from its sets. Sets are stored in `sets.json` beside the tags file, keyed by library path like tags and notes. Each set also gets a button in the left nav under the library folders that shows the set's images in the grid. Opening an image from there, the arrow keys move only through the set, and the viewer header shows the set name and the image's position in it. Outside a set, the Info tab lists the sets the open image belongs to as links to their grids (an ordinary search result, so it pages through the whole library).
