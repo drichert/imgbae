@@ -67,6 +67,7 @@ Restart imgbae after editing the file. `host`, `port`, `deleteRoots`, `tagsFile`
 | `IMGBAE_ROOTS` | JSON object of name → folder; overrides `roots` in the file |
 | `IMGBAE_ROOT` | A single unnamed root (keeps old bookmarks working); used when neither of the above is set |
 | `IMGBAE_HOST`, `IMGBAE_PORT` | API listen address (default `127.0.0.1:3001`) |
+| `IMGBAE_PASSWORD_HASH` | Shared password hash from `npm run password`. Overrides `passwordHash` in the config file |
 | `IMGBAE_WEB_HOST` | Frontend listen address (default `127.0.0.1:5173`) |
 | `IMGBAE_DELETE_ROOTS` | JSON array of root names where deletion is allowed; replaces `deleteRoots` |
 | `IMGBAE_TAGS_FILE` | Location of the tags file; notes are saved beside it |
@@ -77,6 +78,16 @@ Restart imgbae after editing the file. `host`, `port`, `deleteRoots`, `tagsFile`
 
 Library paths include the root name, so bookmarks follow the name even if the folder moves.
 
+## Password protection
+
+Access stays open until you configure a shared password. Everyone who signs in has the same permissions, including deletion in enabled roots.
+
+1. Run `npm run password` in the checkout after installing dependencies. Enter your password twice at the hidden prompts.
+2. Copy the complete `scrypt-v1:…` output into the top-level `passwordHash` string in your `IMGBAE_CONFIG` JSON file, or set `IMGBAE_PASSWORD_HASH` in the API service environment. Keep the hash private and outside the web root. Empty or malformed hashes prevent startup.
+3. Rebuild and deploy both apps, then restart the API. Use [HTTPS](docs/NETWORK_ACCESS.md#https) over the LAN. Verify in a private window that the sign-in screen appears and `/api/roots` returns 401.
+
+Use **Settings → Sign out** to end a session. Sessions expire after 12 hours or when the API restarts. To rotate the password, replace the hash and restart. The API limits failed attempts to ten per minute across all clients. Static frontend assets and the session endpoint remain public. Health probes can use `GET /api/session` because `/api/health` requires sign-in when protection is enabled.
+
 ## Network access
 
 By default everything listens on loopback. To use the browser from another machine on a trusted home LAN, bind **only the frontend** to the server's private LAN IPv4 address:
@@ -85,7 +96,7 @@ By default everything listens on loopback. To use the browser from another machi
 IMGBAE_ROOT=/absolute/path/to/images IMGBAE_WEB_HOST=192.168.1.50 npm run dev
 ```
 
-The frontend proxies `/api` to the loopback API, so only port 5173 needs to be reachable, and only from the trusted subnet. Wildcard (`0.0.0.0`) and public-IP bindings are refused, but that can't defeat port forwarding, a public reverse proxy, a tunnel or a permissive firewall. **There is no authentication**: anyone who can reach the UI can view images and edit tags and notes, and, where enabled, delete and upscale. Never expose it to the internet or an untrusted network; use an SSH tunnel for remote access. See [docs/NETWORK_ACCESS.md](docs/NETWORK_ACCESS.md).
+The frontend proxies `/api` to the loopback API, so only port 5173 needs to be reachable, and only from the trusted subnet. Wildcard (`0.0.0.0`) and public-IP bindings are refused, but that can't defeat port forwarding, a public reverse proxy, a tunnel or a permissive firewall. Without [password protection](#password-protection), anyone who can reach the UI can view images and edit tags and notes, and, where enabled, delete and upscale. Never expose it to the internet or an untrusted network; use an SSH tunnel for remote access. See [docs/NETWORK_ACCESS.md](docs/NETWORK_ACCESS.md).
 
 To serve the frontend over HTTPS, run `scripts/setup-ssl.sh [host-or-ip ...]` (needs `openssl`). It creates a private CA and a server certificate covering `localhost`, the hostname, `IMGBAE_WEB_HOST` and any hosts you list, then prints where `ca.pem` is; import that into the browsers or devices that should trust imgbae. `npm run dev` uses HTTPS automatically once `cert.pem` and `key.pem` exist (delete them to go back to HTTP). HTTPS encrypts traffic but is not authentication.
 
@@ -150,7 +161,7 @@ Restart the API and reload the viewer. Open an image, click the trash icon (or p
 - Unsupported file types cannot be served through the image endpoint.
 - Image files are never modified; tags, notes and presets live elsewhere.
 - Writes into the library are limited to upscaled copies (when enabled) and deletion (allowlisted roots only).
-- No authentication; see Network access.
+- One optional shared password. No per-user accounts or roles.
 
 ## Development
 

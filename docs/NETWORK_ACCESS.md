@@ -8,7 +8,7 @@ The current development environment is not a hardened production server. It is i
 - Fastify API: binds to `127.0.0.1:3001` unless explicitly configured. Keep it on loopback; Vite proxies `/api` to it.
 - Both processes reject wildcard and public-address host bindings. Hostnames and public IPs are not accepted. `::1` is accepted for local-only use.
 - Neither process configures router port forwarding, UPnP, a public proxy, or a cloud tunnel.
-- Browse, image and metadata GET APIs are read-only, **but image contents and metadata are visible to anyone who can connect**. Do not share with an untrusted LAN.
+- Without [password protection](../README.md#password-protection), anyone who can connect can view images and metadata. Enable it and use HTTPS before sharing access. Do not share with an untrusted LAN.
 - Set `deleteRoots` in the JSON config or `IMGBAE_DELETE_ROOTS` in the environment to enable deletion for specific roots. Anyone with API access can delete images in those roots.
 
 ## Trusted-LAN development access

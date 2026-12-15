@@ -27,6 +27,6 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     https,
-    proxy: { '/api': `http://${apiHost}:${api.port}` },
+    proxy: { '/api': { target: `http://${apiHost}:${api.port}`, xfwd: true } },
   },
 });
