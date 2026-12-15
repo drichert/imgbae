@@ -949,7 +949,8 @@ export default function App() {
         // Compare the grid cells: the hovered tile itself lifts a few pixels, which would split it from its row.
         const top = (tile: HTMLElement) => (tile.closest('.tile-cell') ?? tile).getBoundingClientRect().top;
         const rowTop = top(anchor);
-        setChecked(new Set(tiles.filter((tile) => Math.abs(top(tile) - rowTop) < 2).map((tile) => tile.dataset.path!)));
+        const row = tiles.filter((tile) => Math.abs(top(tile) - rowTop) < 2).map((tile) => tile.dataset.path!);
+        setChecked(new Set([...checked, ...row]));
         lastCheckedRef.current = anchor.dataset.path ?? null;
         return;
       }

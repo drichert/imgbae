@@ -103,7 +103,7 @@ Click the heart on a grid tile, or the heart in the viewer, to favorite an image
 
 ## Selecting images
 
-In the grid, `P` checks every image on the page and `R` checks the row of the tile under the mouse (or the focused tile), each replacing the current selection. `Esc` clears it.
+In the grid, `P` checks every image on the page and `R` adds the row of the tile under the mouse (or the focused tile) to the selection. `P` replaces the selection. `Esc` clears it.
 
 ## Sets
 
