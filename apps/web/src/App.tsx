@@ -1,3 +1,4 @@
+import Appearance from './Appearance';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
@@ -997,6 +998,7 @@ export default function App() {
             <details className="settings" ref={settingsRef}>
               <summary aria-label="Settings" title="Settings"><Settings size={19} aria-hidden="true" /></summary>
               <div className="settings-panel">
+                <Appearance />
                 <label>
                   Images per page
                   <select value={pageSize} onChange={(event) => changePageSize(Number(event.target.value))}>
