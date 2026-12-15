@@ -946,8 +946,10 @@ export default function App() {
         const anchor = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]') ?? tiles[current];
         if (!anchor) return;
         event.preventDefault();
-        const box = anchor.getBoundingClientRect();
-        setChecked(new Set(tiles.filter((tile) => Math.abs(tile.getBoundingClientRect().top - box.top) < 2).map((tile) => tile.dataset.path!)));
+        // Compare the grid cells: the hovered tile itself lifts a few pixels, which would split it from its row.
+        const top = (tile: HTMLElement) => (tile.closest('.tile-cell') ?? tile).getBoundingClientRect().top;
+        const rowTop = top(anchor);
+        setChecked(new Set(tiles.filter((tile) => Math.abs(top(tile) - rowTop) < 2).map((tile) => tile.dataset.path!)));
         lastCheckedRef.current = anchor.dataset.path ?? null;
         return;
       }
