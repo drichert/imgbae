@@ -499,7 +499,7 @@ kbd{font:inherit;font-size:10px;background:var(--control);border:1px solid var(-
 
 
 .tile-star,.star-button{cursor:pointer;transition:opacity .15s ease,color .15s ease,background .15s ease,border-color .15s ease,transform .15s ease}
-.tile-star:hover,.star-button:hover{color:#f0566e;border-color:#f0566e;background:var(--selected)}
-.tile-star:hover svg,.star-button:hover svg{fill:currentColor;fill-opacity:.35}
+.tile-star:hover,.star-button:hover{color:#e58fa3;border-color:#e58fa3;background:color-mix(in srgb,#e58fa3 14%,var(--panel))}
+.tile-star:hover svg,.star-button:hover svg{fill:currentColor;fill-opacity:.25}
 .tile-star.on:hover svg,.star-button.on:hover svg{fill-opacity:1}
 .tile-star:active,.star-button:active{transform:scale(.92)}
