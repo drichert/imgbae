@@ -926,7 +926,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile, A/R/C select all, the row or the column, and F hearts the hovered or focused one.
+  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile, P/R/C select the page, the row or the column, and F hearts the hovered or focused one.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -936,7 +936,7 @@ export default function App() {
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
       const lower = event.key.toLowerCase();
-      if (lower === 'a') {
+      if (lower === 'p') {
         event.preventDefault();
         setChecked(new Set(tiles.map((tile) => tile.dataset.path!)));
         return;
