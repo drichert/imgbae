@@ -6,6 +6,8 @@ Browsing is read-only by default. Features that write (tags, notes, upscaling, d
 
 ## Features
 
+- **Appearance** in Settings offers Original (default), Darkroom, Graphite, Paper, Terminal and Orchid. System follows your OS preference using Paper for light and Original for dark. Set the viewer background separately to Theme, Black, Gray, White or Checkerboard. Both settings are saved per browser.
+
 - **Browse** one or more named library roots with paginated folders, sorting by name, date or size, and a responsive thumbnail grid.
 - **Viewer** with a large preview, keyboard navigation (`←` `→`, `Esc`, `Del`) and a tabbed inspector panel: **Info**, **Meta** and **GPU**.
 - **Image properties**: dimensions, format, file size and modified date.
