@@ -1173,7 +1173,7 @@ export default function App() {
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
-              <button type="button" title="Add the selection to favorites, or remove it (H)" onClick={toggleCheckedStars}>
+              <button type="button" title="Add the selection to favorites, or remove it (F)" onClick={toggleCheckedStars}>
                 <Heart size={14} /> {checkedItems.every((item) => item.starred) ? 'Unfavorite' : 'Favorite'}
               </button>
               <span className="set-picker">
