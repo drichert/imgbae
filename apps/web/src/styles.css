@@ -496,3 +496,9 @@ kbd{font:inherit;font-size:10px;background:var(--control);border:1px solid var(-
 .tile-cell:hover .tile-star,.tile-star:focus-visible,.tile-star.on{opacity:1}
 .tile-star.on,.star-button.on{color:#f0566e}
 @media(hover:none){.tile-star{opacity:1}}
+
+
+.tile-star,.star-button{cursor:pointer;transition:opacity .15s ease,color .15s ease,background .15s ease,border-color .15s ease}
+.tile-star:hover,.star-button:hover{color:#e58fa3;border-color:#e58fa3;background:color-mix(in srgb,#e58fa3 14%,var(--panel))}
+.tile-star:hover svg,.star-button:hover svg{fill:currentColor;fill-opacity:.25}
+.tile-star.on:hover svg,.star-button.on:hover svg{fill-opacity:1}
