@@ -1,4 +1,4 @@
-import { HelpCircle, Loader2, Maximize2 } from 'lucide-react';
+import { HelpCircle, Loader2, Maximize2 } from './Icons';
 import { useEffect, useRef, useState } from 'react';
 
 export interface PrintPreset { name: string; dim_px: [number, number]; print_specs?: { dim_in: [number, number]; dpi: number } }

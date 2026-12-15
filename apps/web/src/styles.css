@@ -471,3 +471,24 @@ kbd{font:inherit;font-size:10px;background:var(--control);border:1px solid var(-
 .status-host{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-weight:600}
 @media (max-width:760px){.status-host{display:none}}
 .settings-panel .setting-sub{margin:8px 0 0 24px}
+
+.settings-panel .icon-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 5px;
+  border: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  min-width: 0;
+}
+.icon-choices legend { font-weight: 650; margin-bottom: 7px; }
+.settings-panel .icon-choices label {
+  padding: 5px;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.icon-choices label:hover { background: var(--hover); }
+.settings-panel .icon-choices label:has(:checked) { background: var(--selected); border-color: var(--accent); }
+.icon-choices span { margin-left: auto; display: flex; align-items: center; gap: 3px; }
