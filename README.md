@@ -99,7 +99,7 @@ Both are stored outside your image folders and library: tags in a single JSON fi
 
 ## Stars
 
-Click the star on a grid tile, or the star in the viewer (or press `S`), to star an image. The **Starred** entry in the sidebar lists every starred image across the library. Stars are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae unstars it.
+Click the star on a grid tile, or the star in the viewer (or press `S`), to star an image. With tiles checked in the grid, `S` or the **Star** button stars them all (or unstars them all if they are already starred). The **Starred** entry in the sidebar lists every starred image across the library. Stars are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae unstars it.
 
 ## Sets
 

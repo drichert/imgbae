@@ -786,25 +786,36 @@ export default function App() {
     if (added.length) void saveTags(item, [...(item.tags ?? []), ...added]);
   }
 
-  async function toggleStar(item: LibraryItem) {
-    const starred = !item.starred;
-    try {
-      const response = await fetch('/api/stars', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: item.path, starred }),
-        cache: 'no-store',
-      });
-      const result = await response.json().catch(() => ({})) as { error?: string; starred?: boolean };
-      if (!response.ok || result.starred === undefined) throw new Error(result.error || 'Unable to save star (' + response.status + ')');
-      const saved = result.starred;
+  async function setStarred(items: LibraryItem[], starred: boolean) {
+    const saved = new Set<string>();
+    const failures: string[] = [];
+    await Promise.all(items.map(async (item) => {
+      try {
+        const response = await fetch('/api/stars', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item.path, starred }),
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string; starred?: boolean };
+        if (!response.ok || result.starred === undefined) throw new Error(result.error || 'Unable to save star (' + response.status + ')');
+        saved.add(item.path);
+      } catch (cause) {
+        failures.push(cause instanceof Error ? cause.message : 'Unable to save star');
+      }
+    }));
+    if (saved.size) {
       setBrowse((current) => current && {
-        ...current, items: current.items.map((entry) => entry.path === item.path ? { ...entry, starred: saved } : entry),
+        ...current, items: current.items.map((entry) => saved.has(entry.path) ? { ...entry, starred } : entry),
       });
-    } catch (cause) {
-      setToast({ message: cause instanceof Error ? cause.message : 'Unable to save star' });
     }
+    if (failures.length) setToast({ message: failures[0] + (failures.length > 1 ? ' (' + failures.length + ' failed)' : '') });
   }
+
+  const toggleStar = (item: LibraryItem) => setStarred([item], !item.starred);
+
+  // With a mixed selection every image gets starred; with all starred already, every image is unstarred.
+  const toggleCheckedStars = () => setStarred(checkedItems, checkedItems.some((item) => !item.starred));
 
   function searchTag(tag: string) {
     changeSearch(new URLSearchParams({ tag }).toString());
@@ -939,12 +950,16 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, deleteTarget, bulkDeleteItems]);
 
-  // Escape clears a grid selection and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
+  // Escape clears a grid selection, S stars it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
     if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
-      else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      else if ((event.key === 's' || event.key === 'S') && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
+        event.preventDefault();
+        toggleCheckedStars();
+      } else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
         !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
         event.preventDefault();
         openBulkDelete();
@@ -1151,6 +1166,9 @@ export default function App() {
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
+              <button type="button" title="Star or unstar the selection (S)" onClick={toggleCheckedStars}>
+                <Star size={14} /> {checkedItems.every((item) => item.starred) ? 'Unstar' : 'Star'}
+              </button>
               <span className="set-picker">
                 <button type="button" onClick={() => startAddToSet(checkedItems.map((item) => item.path))} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
                 <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
