@@ -1,4 +1,4 @@
-import { HelpCircle, Loader2, Save, Sparkles } from 'lucide-react';
+import { HelpCircle, Loader2, Save, Sparkles } from './Icons';
 import { useEffect, useRef, useState } from 'react';
 
 const params = [

@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { Search } from './Icons';
 import { useEffect, useState, type FormEvent } from 'react';
 
 export default function LibrarySearch({

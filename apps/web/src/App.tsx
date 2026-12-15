@@ -1,9 +1,9 @@
-import Appearance from './Appearance';
+import Appearance, { AppearanceProvider } from './Appearance';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
   Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Tag, Trash2, Workflow, X,
-} from 'lucide-react';
+} from './Icons';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
 import ImageUpscale, { type PrintPreset } from './ImageUpscale';
@@ -186,6 +186,10 @@ function adjacentTile(tiles: HTMLElement[], current: number, key: string): numbe
 }
 
 export default function App() {
+  return <AppearanceProvider><Browser /></AppearanceProvider>;
+}
+
+function Browser() {
   const [folder, setFolder] = useState(currentHashPath);
   const [roots, setRoots] = useState<LibraryRoot[]>([]);
   const [page, setPage] = useState(0);
@@ -948,7 +952,7 @@ export default function App() {
   return (
     <div className={'shell' + (statusBarEnabled ? ' with-status' : '')}>
       <aside className="sidebar">
-        <div className="identity"><span className="mark"><Images size={23} strokeWidth={1.8} /></span>
+        <div className="identity"><span className="mark"><img src={import.meta.env.BASE_URL + "imgbae.svg"} width="30" height="30" alt="imgbae" /></span>
           <span className="brand">imgbae<span className="brand-dot">.</span></span>
         </div>
         <div className="side-label">WORKSPACE</div>
