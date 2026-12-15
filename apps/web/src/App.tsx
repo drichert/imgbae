@@ -169,8 +169,6 @@ function breadcrumbs(path: string) {
   }))];
 }
 
-const gridKeys: Record<string, string> = { j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' };
-
 // Index of the tile a grid arrow key moves to from `current`; up/down jump to the nearest tile by position in the adjacent row.
 function adjacentTile(tiles: HTMLElement[], current: number, key: string): number {
   if (key === 'ArrowLeft') return current - 1;
@@ -928,7 +926,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys (or j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile and H hearts the hovered or focused one.
+  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile and H hearts the hovered or focused one.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -946,7 +944,7 @@ export default function App() {
         if (item) { event.preventDefault(); void toggleStar(item); }
         return;
       }
-      const key = gridKeys[event.key] ?? event.key;
+      const key = event.key;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
       event.preventDefault();
       if (current < 0) { tiles[0].focus(); return; }
