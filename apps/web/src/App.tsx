@@ -926,17 +926,36 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile and F hearts the hovered or focused one.
+  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile, A/R/C select all, the row or the column, and F hearts the hovered or focused one.
   useEffect(() => {
-    if (selected || deleteTarget || bulkDeleteItems) return;
+    if (selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return;
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
+      const lower = event.key.toLowerCase();
+      if (lower === 'a') {
+        event.preventDefault();
+        setChecked(new Set(tiles.map((tile) => tile.dataset.path!)));
+        return;
+      }
+      if (lower === 'r' || lower === 'c') {
+        // Rows and columns are found by tile position, so they follow the gallery's current width.
+        const anchor = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]') ?? tiles[current];
+        if (!anchor) return;
+        event.preventDefault();
+        const box = anchor.getBoundingClientRect();
+        const same = lower === 'r'
+          ? (tile: HTMLElement) => Math.abs(tile.getBoundingClientRect().top - box.top) < 2
+          : (tile: HTMLElement) => Math.abs(tile.getBoundingClientRect().left - box.left) < 2;
+        setChecked(new Set(tiles.filter(same).map((tile) => tile.dataset.path!)));
+        lastCheckedRef.current = anchor.dataset.path ?? null;
+        return;
+      }
       if ((event.key === 'f' || event.key === 'F') && !checked.size) {
-        // With tiles checked, S applies to the selection instead.
+        // With tiles checked, F applies to the selection instead.
         // The tile under the mouse wins over the focused one.
         const hovered = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]');
         const path = (hovered ?? tiles[current])?.dataset.path;
@@ -955,7 +974,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, deleteTarget, bulkDeleteItems, checked, images]);
+  }, [selected, deleteTarget, bulkDeleteItems, bulkTagging, namingSet, checked, images]);
 
   // Escape clears a grid selection, F hearts it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
