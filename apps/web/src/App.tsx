@@ -1,3 +1,4 @@
+import { Images as BrandIcon } from 'lucide-react';
 import Appearance, { AppearanceProvider } from './Appearance';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
@@ -952,7 +953,7 @@ function Browser() {
   return (
     <div className={'shell' + (statusBarEnabled ? ' with-status' : '')}>
       <aside className="sidebar">
-        <div className="identity"><span className="mark"><img src={import.meta.env.BASE_URL + "imgbae.svg"} width="30" height="30" alt="imgbae" /></span>
+        <div className="identity"><span className="mark"><BrandIcon size={23} strokeWidth={1.8} /></span>
           <span className="brand">imgbae<span className="brand-dot">.</span></span>
         </div>
         <div className="side-label">WORKSPACE</div>

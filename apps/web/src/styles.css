@@ -167,7 +167,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 .with-status .sidebar{height:calc(100vh - 36px)}
 .sidebar{position:sticky;top:0;display:flex;flex-direction:column;width:232px;flex-shrink:0;height:100vh;background:var(--surface);border-right:1px solid var(--line);padding:29px 16px 20px}
 .identity{display:flex;align-items:center;gap:13px;margin:0 10px 52px}
-.mark{display:grid;place-items:center;width:35px;height:35px}
+.mark{display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:var(--hover);color:var(--selected-text)}
 .brand{font-size:26px;font-weight:720;letter-spacing:-1.5px}
 .brand-dot{color:var(--accent)}
 .side-label{font-size:10px;color:var(--muted);font-weight:700;letter-spacing:1.7px;margin:0 12px 15px}
