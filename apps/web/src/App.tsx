@@ -928,7 +928,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile and S stars it.
+  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile and S stars the hovered or focused one.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -939,7 +939,10 @@ export default function App() {
       const current = tiles.findIndex((tile) => tile === document.activeElement);
       if ((event.key === 's' || event.key === 'S') && !checked.size) {
         // With tiles checked, S applies to the selection instead.
-        const item = current < 0 ? undefined : images.find((entry) => entry.path === tiles[current].dataset.path);
+        // The tile under the mouse wins over the focused one.
+        const hovered = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]');
+        const path = (hovered ?? tiles[current])?.dataset.path;
+        const item = images.find((entry) => entry.path === path);
         if (item) { event.preventDefault(); void toggleStar(item); }
         return;
       }
