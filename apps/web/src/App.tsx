@@ -928,7 +928,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile.
+  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile and S stars it.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -937,6 +937,12 @@ export default function App() {
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
+      if ((event.key === 's' || event.key === 'S') && !checked.size) {
+        // With tiles checked, S applies to the selection instead.
+        const item = current < 0 ? undefined : images.find((entry) => entry.path === tiles[current].dataset.path);
+        if (item) { event.preventDefault(); void toggleStar(item); }
+        return;
+      }
       const key = gridKeys[event.key] ?? event.key;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
       event.preventDefault();
@@ -948,7 +954,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, deleteTarget, bulkDeleteItems]);
+  }, [selected, deleteTarget, bulkDeleteItems, checked, images]);
 
   // Escape clears a grid selection, S stars it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
