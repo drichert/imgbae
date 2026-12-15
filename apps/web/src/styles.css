@@ -231,7 +231,7 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 /* Tile actions are siblings of the tile button, since links and buttons can't nest inside buttons. */
 .tile-cell{position:relative;display:flex;min-width:0}
 .tile-cell>.tile{flex:1}
-.tile-actions{position:absolute;top:8px;right:8px;z-index:1;display:flex;gap:6px;opacity:0;transition:opacity .15s ease,transform .15s ease}
+.tile-actions{position:absolute;top:44px;right:8px;z-index:1;display:flex;flex-direction:column;gap:6px;opacity:0;transition:opacity .15s ease,transform .15s ease}
 .tile-cell:hover .tile-actions,.tile-actions:focus-within{opacity:1;transform:translateY(-2px)}
 .tile-action{display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:8px;color:var(--text);background:var(--panel);border:1px solid var(--border);transition:border-color .15s ease,background .15s ease,color .15s ease}
 .tile-action:hover{border-color:var(--strong-border)}
@@ -492,3 +492,7 @@ kbd{font:inherit;font-size:10px;background:var(--control);border:1px solid var(-
 .icon-choices label:hover { background: var(--hover); }
 .settings-panel .icon-choices label:has(:checked) { background: var(--selected); border-color: var(--accent); }
 .icon-choices span { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.tile-star{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:8px;color:var(--text);background:var(--panel);border:1px solid var(--border);opacity:0;transition:opacity .15s ease}
+.tile-cell:hover .tile-star,.tile-star:focus-visible,.tile-star.on{opacity:1}
+.tile-star.on,.star-button.on{color:#f0566e}
+@media(hover:none){.tile-star{opacity:1}}

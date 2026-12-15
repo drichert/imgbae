@@ -72,6 +72,7 @@ Restart imgbae after editing the file. `host`, `port`, `deleteRoots`, `tagsFile`
 | `IMGBAE_TAGS_FILE` | Location of the tags file; notes are saved beside it |
 | `IMGBAE_VISION_MODEL` | Default Ollama vision model (default `qwen3-vl:4b`) |
 | `IMGBAE_COMFYUI` | ComfyUI address for the status bar (default `http://127.0.0.1:8188`) |
+| `IMGBAE_SSL_DIR` | Folder holding `cert.pem` and `key.pem` for HTTPS (default `~/.local/share/imgbae/ssl`) |
 | `IMGBAE_REALESRGAN` | Path to the `realesrgan-ncnn-vulkan` executable; enables upscaling |
 
 Library paths include the root name, so bookmarks follow the name even if the folder moves.
@@ -86,6 +87,8 @@ IMGBAE_ROOT=/absolute/path/to/images IMGBAE_WEB_HOST=192.168.1.50 npm run dev
 
 The frontend proxies `/api` to the loopback API, so only port 5173 needs to be reachable, and only from the trusted subnet. Wildcard (`0.0.0.0`) and public-IP bindings are refused, but that can't defeat port forwarding, a public reverse proxy, a tunnel or a permissive firewall. **There is no authentication**: anyone who can reach the UI can view images and edit tags and notes, and, where enabled, delete and upscale. Never expose it to the internet or an untrusted network; use an SSH tunnel for remote access. See [docs/NETWORK_ACCESS.md](docs/NETWORK_ACCESS.md).
 
+To serve the frontend over HTTPS, run `scripts/setup-ssl.sh [host-or-ip ...]` (needs `openssl`). It creates a private CA and a server certificate covering `localhost`, the hostname, `IMGBAE_WEB_HOST` and any hosts you list, then prints where `ca.pem` is; import that into the browsers or devices that should trust imgbae. `npm run dev` uses HTTPS automatically once `cert.pem` and `key.pem` exist (delete them to go back to HTTP). HTTPS encrypts traffic but is not authentication.
+
 For images on another machine, mount the share (NFS, SMB/CIFS, sshfs, etc.) on the machine running the API and configure the mount as a root. No agent is needed on the NAS. Development currently targets local disks, so share performance is untested; see [docs/NETWORK_SHARES.md](docs/NETWORK_SHARES.md).
 
 ## Tags and notes
@@ -95,6 +98,14 @@ Open an image and use **Tags** in the Info tab. Type and press Enter (or separat
 **Notes** hold up to 5000 characters of free text per image. They save when you click away or press **Save note**; clearing the box removes the note. Search has a **Note text** field (case-insensitive) that combines with filename and tags.
 
 Both are stored outside your image folders and library: tags in a single JSON file (default `~/.local/share/imgbae/tags.json`, or under `XDG_DATA_HOME`) and notes in `notes.json` beside it. They are keyed by library path, so renaming or moving a file outside imgbae detaches its tags and note. Deleting an image in imgbae removes them. Back these files up if they matter to you.
+
+## Favorites
+
+Click the heart on a grid tile, or the heart in the viewer, to favorite an image. Press `F` to toggle it: in the viewer it applies to the open image; in the grid, to the tile under the mouse, or the focused tile (the arrow keys move between tiles) when none is hovered. With tiles checked, `F` or the **Favorite** button favorites them all (or unfavorites them all if they already are). The **Favorites** entry in the sidebar lists every favorite across the library. Favorites are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae removes it from favorites.
+
+## Selecting images
+
+In the grid, `P` checks every image on the page and `R` adds the row of the tile under the mouse (or the focused tile) to the selection. `P` replaces the selection. `Esc` clears it.
 
 ## Sets
 

@@ -1,6 +1,7 @@
 import fastify from 'fastify';
 import { permanentlyDeleteImage, DeleteRejected } from './deleteImage.js';
 import { apiAddress, isObject, parseJson, readConfig, resolveDeleteRoots, resolveTagsFile } from './config.js';
+import { StarStore } from './stars.js';
 import { InvalidTags, TagStore, normalizeTag, normalizeTags } from './tags.js';
 import { InvalidNote, NoteStore, normalizeNote } from './notes.js';
 import { InvalidText, TextStore, normalizeSavedText } from './texts.js';
@@ -29,6 +30,7 @@ type Item = {
   modifiedAt: string;
   hasComfyUiMetadata: boolean;
   tags?: string[];
+  starred?: boolean;
 };
 
 // ASCII fallback for old clients, with the exact UTF-8 name in filename*.
@@ -48,8 +50,9 @@ const sortKeys: readonly SortKey[] = ['name', 'modified', 'size'];
 type PathQuery = { path?: string };
 type DeleteBody = { path?: unknown; confirmName?: unknown; size?: unknown; modifiedAt?: unknown };
 type ImageQuery = PathQuery & { download?: string };
-type SearchQuery = { name?: string; note?: string; set?: string; page?: string; pageSize?: string; tag?: string | string[] };
+type SearchQuery = { starred?: string; name?: string; note?: string; set?: string; page?: string; pageSize?: string; tag?: string | string[] };
 type NoteBody = { path?: unknown; note?: unknown };
+type StarBody = { path?: unknown; starred?: unknown };
 type TagsBody = { path?: unknown; tags?: unknown };
 type SetBody = { paths?: unknown; name?: unknown };
 const pageSizes = [48, 96, 192, 384] as const; // keep in step with pageSizes in App.tsx
@@ -164,6 +167,8 @@ async function main(): Promise<void> {
   await noteStore.load();
   const textStore = new TextStore(join(dirname(resolveTagsFile(config)), 'texts.json'));
   await textStore.load();
+  const starStore = new StarStore(join(dirname(resolveTagsFile(config)), 'stars.json'));
+  await starStore.load();
   const setStore = new SetStore(join(dirname(resolveTagsFile(config)), 'sets.json'));
   await setStore.load();
 
@@ -383,7 +388,7 @@ async function main(): Promise<void> {
         return {
           name: entry.name, path, kind,
           size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata,
-          ...(kind === 'image' ? { tags: tagStore.get(path), ...await imageDimensions(file) } : {}),
+          ...(kind === 'image' ? { tags: tagStore.get(path), starred: starStore.has(path), ...await imageDimensions(file) } : {}),
         };
       } catch {
         // The directory may change while it is being listed.
@@ -415,6 +420,18 @@ async function main(): Promise<void> {
     const tags = normalizeTags(body.tags);
     await tagStore.set(path, tags);
     return { path, tags };
+  });
+
+  app.put<{ Body: StarBody }>('/api/stars', async (request, reply) => {
+    const body = request.body;
+    if (!body || typeof body.path !== 'string' || typeof body.starred !== 'boolean') {
+      return reply.code(400).send({ error: 'Invalid star request.' });
+    }
+    const { root, file } = await imageFile(body.path);
+    const path = publicPath(root, file);
+    if (path !== body.path) throw new ForbiddenPath('Non-canonical image path');
+    await starStore.set(path, body.starred);
+    return { path, starred: body.starred };
   });
 
   app.put<{ Body: NoteBody }>('/api/notes', async (request, reply) => {
@@ -500,11 +517,15 @@ async function main(): Promise<void> {
     }
     const rawSet = request.query.set;
     if (rawSet !== undefined && typeof rawSet !== 'string') return reply.code(400).send({ error: 'Invalid set.' });
-    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length && !rawSet)) {
+    const rawStarred = request.query.starred;
+    if (rawStarred !== undefined && rawStarred !== '1') return reply.code(400).send({ error: 'Invalid starred filter.' });
+    const starredOnly = rawStarred === '1';
+    if (nameInvalid || noteInvalid || tagsInvalid || (!nameFilter && !noteFilter && !requestedTags.length && !rawSet && !starredOnly)) {
       return reply.code(400).send({ error: 'Enter a filename, note text or valid tags.' });
     }
     const setPaths = rawSet ? new Set(setStore.get(rawSet).paths) : null;
     const taggedPaths = requestedTags.length ? tagStore.matching(requestedTags) : null;
+    const starredPaths = starredOnly ? starStore.all() : null;
     const notedPaths = noteFilter ? noteStore.matching(noteFilter) : null;
 
     const page = pageNumber(request.query.page);
@@ -535,6 +556,7 @@ async function main(): Promise<void> {
           if (taggedPaths && !taggedPaths.has(path)) continue;
           if (notedPaths && !notedPaths.has(path)) continue;
           if (setPaths && !setPaths.has(path)) continue;
+          if (starredPaths && !starredPaths.has(path)) continue;
           try {
             const stat = await lstat(file);
             if (!stat.isFile() || await realpath(file) !== file) continue;
@@ -544,7 +566,7 @@ async function main(): Promise<void> {
               items.push({ file, item: {
                 name: entry.name, path, kind: 'image',
                 size: stat.size, modifiedAt: stat.mtime.toISOString(), hasComfyUiMetadata: hasMetadata,
-                tags: tagStore.get(path),
+                tags: tagStore.get(path), starred: starStore.has(path),
               } });
             }
             total++;
@@ -578,6 +600,7 @@ async function main(): Promise<void> {
     return {
       path: publicPath(root, file),
       tags: tagStore.get(publicPath(root, file)),
+      starred: starStore.has(publicPath(root, file)),
       note: noteStore.get(publicPath(root, file)),
       sets: setStore.containing(publicPath(root, file)),
       name: file.split(sep).pop(),
@@ -767,6 +790,7 @@ async function main(): Promise<void> {
     await noteStore.remove(body.path);
     await textStore.remove(body.path);
     await setStore.remove(body.path);
+    await starStore.remove(body.path);
     return { deleted: true, path: body.path };
   });
 
