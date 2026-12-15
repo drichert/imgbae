@@ -99,7 +99,7 @@ Both are stored outside your image folders and library: tags in a single JSON fi
 
 ## Favorites
 
-Click the heart on a grid tile, or the heart in the viewer, to favorite an image. Press `H` to toggle it: in the viewer it applies to the open image; in the grid, to the tile under the mouse, or the focused tile (the arrow keys move between tiles) when none is hovered. With tiles checked, `H` or the **Favorite** button favorites them all (or unfavorites them all if they already are). The **Favorites** entry in the sidebar lists every favorite across the library. Favorites are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae removes it from favorites.
+Click the heart on a grid tile, or the heart in the viewer, to favorite an image. Press `F` to toggle it: in the viewer it applies to the open image; in the grid, to the tile under the mouse, or the focused tile (the arrow keys move between tiles) when none is hovered. With tiles checked, `F` or the **Favorite** button favorites them all (or unfavorites them all if they already are). The **Favorites** entry in the sidebar lists every favorite across the library. Favorites are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae removes it from favorites.
 
 ## Sets
 

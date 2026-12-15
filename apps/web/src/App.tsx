@@ -917,7 +917,7 @@ export default function App() {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         moveViewer(event.key === 'ArrowLeft' ? -1 : 1);
-      } else if (event.key === 'h' || event.key === 'H') {
+      } else if (event.key === 'f' || event.key === 'F') {
         const item = images.find((entry) => entry.path === selected);
         if (item) { event.preventDefault(); void toggleStar(item); }
       }
@@ -926,7 +926,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile and H hearts the hovered or focused one.
+  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile and F hearts the hovered or focused one.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -935,7 +935,7 @@ export default function App() {
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
-      if ((event.key === 'h' || event.key === 'H') && !checked.size) {
+      if ((event.key === 'f' || event.key === 'F') && !checked.size) {
         // With tiles checked, S applies to the selection instead.
         // The tile under the mouse wins over the focused one.
         const hovered = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]');
@@ -957,12 +957,12 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, deleteTarget, bulkDeleteItems, checked, images]);
 
-  // Escape clears a grid selection, H hearts it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
+  // Escape clears a grid selection, F hearts it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
     if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
-      else if ((event.key === 'h' || event.key === 'H') && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      else if ((event.key === 'f' || event.key === 'F') && !event.ctrlKey && !event.metaKey && !event.altKey &&
         !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
         event.preventDefault();
         toggleCheckedStars();
@@ -1324,7 +1324,7 @@ export default function App() {
             </span>
             <button className={'icon-button star-button' + (selectedItem.starred ? ' on' : '')} aria-pressed={Boolean(selectedItem.starred)}
               aria-label={(selectedItem.starred ? 'Remove from favorites: ' : 'Add to favorites: ') + selectedItem.name}
-              title={selectedItem.starred ? 'Remove from favorites (H)' : 'Add to favorites (H)'} onClick={() => void toggleStar(selectedItem)}>
+              title={selectedItem.starred ? 'Remove from favorites (F)' : 'Add to favorites (F)'} onClick={() => void toggleStar(selectedItem)}>
               <Heart size={20} fill={selectedItem.starred ? 'currentColor' : 'none'} />
             </button>
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
@@ -1424,7 +1424,7 @@ export default function App() {
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
           <span>{selectedIndex + 1} / {images.length} images on this page</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>H</kbd> favorite <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>F</kbd> favorite <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
 
