@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Tag, Trash2, Workflow, X,
+  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Heart, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -18,6 +18,7 @@ type LibraryItem = {
   modifiedAt: string;
   hasComfyUiMetadata: boolean;
   tags?: string[];
+  starred?: boolean;
   width?: number | null;
   height?: number | null;
 };
@@ -167,8 +168,6 @@ function breadcrumbs(path: string) {
     name, path: parts.slice(0, i + 1).join('/'),
   }))];
 }
-
-const gridKeys: Record<string, string> = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' };
 
 // Index of the tile a grid arrow key moves to from `current`; up/down jump to the nearest tile by position in the adjacent row.
 function adjacentTile(tiles: HTMLElement[], current: number, key: string): number {
@@ -785,6 +784,37 @@ export default function App() {
     if (added.length) void saveTags(item, [...(item.tags ?? []), ...added]);
   }
 
+  async function setStarred(items: LibraryItem[], starred: boolean) {
+    const saved = new Set<string>();
+    const failures: string[] = [];
+    await Promise.all(items.map(async (item) => {
+      try {
+        const response = await fetch('/api/stars', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: item.path, starred }),
+          cache: 'no-store',
+        });
+        const result = await response.json().catch(() => ({})) as { error?: string; starred?: boolean };
+        if (!response.ok || result.starred === undefined) throw new Error(result.error || 'Unable to save favorite (' + response.status + ')');
+        saved.add(item.path);
+      } catch (cause) {
+        failures.push(cause instanceof Error ? cause.message : 'Unable to save favorite');
+      }
+    }));
+    if (saved.size) {
+      setBrowse((current) => current && {
+        ...current, items: current.items.map((entry) => saved.has(entry.path) ? { ...entry, starred } : entry),
+      });
+    }
+    if (failures.length) setToast({ message: failures[0] + (failures.length > 1 ? ' (' + failures.length + ' failed)' : '') });
+  }
+
+  const toggleStar = (item: LibraryItem) => setStarred([item], !item.starred);
+
+  // With a mixed selection every image is favorited; with all favorited already, every image is unfavorited.
+  const toggleCheckedStars = () => setStarred(checkedItems, checkedItems.some((item) => !item.starred));
+
   function searchTag(tag: string) {
     changeSearch(new URLSearchParams({ tag }).toString());
   }
@@ -887,22 +917,53 @@ export default function App() {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         moveViewer(event.key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.key === 'f' || event.key === 'F') {
+        const item = images.find((entry) => entry.path === selected);
+        if (item) { event.preventDefault(); void toggleStar(item); }
       }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile.
+  // Arrow keys move focus between image tiles, up/down by visual row. Enter opens the focused tile, P/R select the page or the row, and F hearts the hovered or focused one.
   useEffect(() => {
-    if (selected || deleteTarget || bulkDeleteItems) return;
+    if (selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"]')) return;
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
-      const key = gridKeys[event.key] ?? event.key;
+      const lower = event.key.toLowerCase();
+      if (lower === 'p') {
+        event.preventDefault();
+        setChecked(new Set(tiles.map((tile) => tile.dataset.path!)));
+        return;
+      }
+      if (lower === 'r') {
+        // Rows are found by tile position, so they follow the gallery's current width.
+        const anchor = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]') ?? tiles[current];
+        if (!anchor) return;
+        event.preventDefault();
+        // Compare the grid cells: the hovered tile itself lifts a few pixels, which would split it from its row.
+        const top = (tile: HTMLElement) => (tile.closest('.tile-cell') ?? tile).getBoundingClientRect().top;
+        const rowTop = top(anchor);
+        const row = tiles.filter((tile) => Math.abs(top(tile) - rowTop) < 2).map((tile) => tile.dataset.path!);
+        setChecked(new Set([...checked, ...row]));
+        lastCheckedRef.current = anchor.dataset.path ?? null;
+        return;
+      }
+      if ((event.key === 'f' || event.key === 'F') && !checked.size) {
+        // With tiles checked, F applies to the selection instead.
+        // The tile under the mouse wins over the focused one.
+        const hovered = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]');
+        const path = (hovered ?? tiles[current])?.dataset.path;
+        const item = images.find((entry) => entry.path === path);
+        if (item) { event.preventDefault(); void toggleStar(item); }
+        return;
+      }
+      const key = event.key;
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(key)) return;
       event.preventDefault();
       if (current < 0) { tiles[0].focus(); return; }
@@ -913,14 +974,18 @@ export default function App() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [selected, deleteTarget, bulkDeleteItems]);
+  }, [selected, deleteTarget, bulkDeleteItems, bulkTagging, namingSet, checked, images]);
 
-  // Escape clears a grid selection and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
+  // Escape clears a grid selection, F hearts it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
     if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
-      else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      else if ((event.key === 'f' || event.key === 'F') && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
+        event.preventDefault();
+        toggleCheckedStars();
+      } else if (event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey &&
         !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
         event.preventDefault();
         openBulkDelete();
@@ -965,6 +1030,10 @@ export default function App() {
               </button>
             );
           })}
+          <button className={'side-entry root-entry' + (search === 'starred=1' ? ' active' : '')}
+            aria-current={search === 'starred=1' ? 'page' : undefined} onClick={() => changeSearch('starred=1')}>
+            <Heart size={17} strokeWidth={1.7} aria-hidden="true" /> <span>Favorites</span>
+          </button>
           {sets.length > 0 && <div className="side-label side-sets-label">SETS</div>}
           {sets.map((entry) => {
             const active = search === new URLSearchParams({ set: entry.id }).toString();
@@ -1123,6 +1192,9 @@ export default function App() {
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
+              <button type="button" title="Add the selection to favorites, or remove it (F)" onClick={toggleCheckedStars}>
+                <Heart size={14} /> {checkedItems.every((item) => item.starred) ? 'Unfavorite' : 'Favorite'}
+              </button>
               <span className="set-picker">
                 <button type="button" onClick={() => startAddToSet(checkedItems.map((item) => item.path))} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
                 <select aria-label="Set to add to" value={sets.some((entry) => entry.id === targetSet) ? targetSet : 'new'}
@@ -1202,6 +1274,11 @@ export default function App() {
                       {checked.has(item.path) && <Check size={14} />}
                     </button>
                   )}
+                  {item.kind === 'image' && <button type="button" className={'tile-star' + (item.starred ? ' on' : '')}
+                    aria-pressed={Boolean(item.starred)} aria-label={(item.starred ? 'Remove from favorites: ' : 'Add to favorites: ') + item.name}
+                    title={item.starred ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleStar(item)}>
+                    <Heart size={15} fill={item.starred ? 'currentColor' : 'none'} />
+                  </button>}
                   {item.kind === 'image' && <div className="tile-actions">
                     <a className="tile-action" href={downloadUrl(item)} download={item.name}
                       aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>
@@ -1264,6 +1341,11 @@ export default function App() {
                 {sets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({entry.count})</option>)}
               </select>
             </span>
+            <button className={'icon-button star-button' + (selectedItem.starred ? ' on' : '')} aria-pressed={Boolean(selectedItem.starred)}
+              aria-label={(selectedItem.starred ? 'Remove from favorites: ' : 'Add to favorites: ') + selectedItem.name}
+              title={selectedItem.starred ? 'Remove from favorites (F)' : 'Add to favorites (F)'} onClick={() => void toggleStar(selectedItem)}>
+              <Heart size={20} fill={selectedItem.starred ? 'currentColor' : 'none'} />
+            </button>
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
               aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
             {canDelete(selectedItem) && (
@@ -1361,7 +1443,7 @@ export default function App() {
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
           <span>{selectedIndex + 1} / {images.length} images on this page</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>F</kbd> favorite <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
 

@@ -74,7 +74,7 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 /* Tile actions are siblings of the tile button, since links and buttons can't nest inside buttons. */
 .tile-cell{position:relative;display:flex;min-width:0}
 .tile-cell>.tile{flex:1}
-.tile-actions{position:absolute;top:8px;right:8px;z-index:1;display:flex;gap:6px;opacity:0;transition:opacity .15s ease,transform .15s ease}
+.tile-actions{position:absolute;top:44px;right:8px;z-index:1;display:flex;flex-direction:column;gap:6px;opacity:0;transition:opacity .15s ease,transform .15s ease}
 .tile-cell:hover .tile-actions,.tile-actions:focus-within{opacity:1;transform:translateY(-2px)}
 .tile-action{display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:8px;color:#e5e6ec;background:#1a1c22d9;border:1px solid #3a3e4b;transition:border-color .15s ease,background .15s ease,color .15s ease}
 .tile-action:hover{border-color:#737a9f}
@@ -314,3 +314,7 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .status-host{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8e9eb;font-weight:600}
 @media (max-width:760px){.status-host{display:none}}
 .settings-panel .setting-sub{margin:8px 0 0 24px}
+.tile-star{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:8px;color:#e5e6ec;background:#1a1c22d9;border:1px solid #3a3e4b;opacity:0;transition:opacity .15s ease}
+.tile-cell:hover .tile-star,.tile-star:focus-visible,.tile-star.on{opacity:1}
+.tile-star.on,.star-button.on{color:#f0566e}
+@media(hover:none){.tile-star{opacity:1}}
