@@ -21,6 +21,48 @@ The current development environment is not a hardened production server. It is i
 
 Binding to a private interface is **not** itself source-IP authorization. NAT port forwarding can make a private interface publicly reachable. A reverse proxy or VPN can also change what appears local. The router and firewall must enforce the network boundary. An application IP allowlist may be useful later but is not a substitute for authentication.
 
+## HTTPS
+
+`scripts/setup-ssl.sh [host-or-ip ...]` creates a private CA and a server certificate (default folder `~/.local/share/imgbae/ssl`, or `IMGBAE_SSL_DIR`). Run it with the LAN IP or hostname clients will use. HTTPS encrypts traffic only; it is not authentication.
+
+- **Browsers and devices:** import `ca.pem` (the CA certificate, never `ca-key.pem` or `key.pem`) as a trusted authority. Chrome/Edge on Linux: Settings > Privacy and security > Security > Manage certificates > Authorities > Import, tick "Trust this certificate for identifying websites". Firefox: Settings > Privacy & Security > View Certificates > Authorities > Import, tick "Trust this CA to identify websites". macOS: add to Keychain Access and set to Always Trust. Android/iOS: install it as a CA certificate (iOS also needs enabling under Certificate Trust Settings).
+- **`npm run dev`:** Vite serves HTTPS automatically when `cert.pem` and `key.pem` exist in that folder.
+- **nginx in front of the built app** (API run with `node apps/api/dist/server.js`, for example from systemd, on loopback): serve `apps/web/dist` statically and proxy `/api/`. Use the same certificate:
+
+```nginx
+server {
+    listen 80;
+    server_name _;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name _;
+
+    ssl_certificate     /home/USER/.local/share/imgbae/ssl/cert.pem;
+    ssl_certificate_key /home/USER/.local/share/imgbae/ssl/key.pem;
+
+    allow 127.0.0.1;
+    allow 192.168.0.0/24;   # your trusted LAN
+    deny all;
+
+    root /var/www/imgbae;   # e.g. a symlink to apps/web/dist
+    location / { try_files $uri $uri/ /index.html; }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;   # keeps /api/status/stream (server-sent events) live
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+Check with `sudo nginx -t`, then reload. Keep `ca-key.pem` private: anyone holding it can issue certificates your devices trust. Rerun the script to add hosts or renew the server certificate (valid 825 days).
+
 ## Permanent image deletion (opt-in)
 
 The viewer asks for confirmation before deleting an image. The API accepts deletion requests from any client that can reach it. Enable deletion only on a trusted network. See the [configuration example](../README.md#opt-in-permanent-image-deletion).
