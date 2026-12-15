@@ -3,6 +3,7 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
 import { Folder, Image, Search, IconTheme, iconThemes } from './Icons';
 
 const themes = ['Original', 'Darkroom', 'Graphite', 'Paper', 'Terminal', 'Orchid', 'System'];
+const fontSizes = ['Medium', 'Small', 'Large', 'Larger'];
 const backgrounds = ['Theme', 'Black', 'Gray', 'White', 'Checkerboard'];
 
 function useAppearance(key: string, options: readonly string[]) {
@@ -37,6 +38,7 @@ export default function Appearance() {
   const icons = useContext(IconTheme);
   const chooseIcons = useContext(ChooseIcons);
   const [theme, setTheme] = useAppearance('theme', themes);
+  const [fontSize, setFontSize] = useAppearance('fontSize', fontSizes);
   const [background, setBackground] = useAppearance('viewerBackground', backgrounds);
 
   return (
@@ -63,6 +65,12 @@ export default function Appearance() {
           </label>
         ))}
       </fieldset>
+      <label>
+        Font size
+        <select value={fontSize} onChange={event => setFontSize(event.target.value)}>
+          {fontSizes.map(name => <option key={name}>{name}</option>)}
+        </select>
+      </label>
       <label>
         Viewer background
         <select value={background} onChange={event => setBackground(event.target.value)}>
