@@ -97,9 +97,9 @@ Open an image and use **Tags** in the Info tab. Type and press Enter (or separat
 
 Both are stored outside your image folders and library: tags in a single JSON file (default `~/.local/share/imgbae/tags.json`, or under `XDG_DATA_HOME`) and notes in `notes.json` beside it. They are keyed by library path, so renaming or moving a file outside imgbae detaches its tags and note. Deleting an image in imgbae removes them. Back these files up if they matter to you.
 
-## Stars
+## Favorites
 
-Click the star on a grid tile, or the star in the viewer (or press `S`), to star an image. In the grid, `S` stars the tile under the mouse, or the focused tile (arrow keys move between tiles) when none is hovered. With tiles checked, `S` or the **Star** button stars them all (or unstars them all if they are already starred). The **Starred** entry in the sidebar lists every starred image across the library. Stars are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae unstars it.
+Click the heart on a grid tile, or the heart in the viewer, to favorite an image. Press `H` to toggle it: in the viewer it applies to the open image; in the grid, to the tile under the mouse, or the focused tile (arrow keys, or `j`/`k`/`l`, move between tiles) when none is hovered. With tiles checked, `H` or the **Favorite** button favorites them all (or unfavorites them all if they already are). The **Favorites** entry in the sidebar lists every favorite across the library. Favorites are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae removes it from favorites.
 
 ## Sets
 

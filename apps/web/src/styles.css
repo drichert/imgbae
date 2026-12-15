@@ -316,5 +316,5 @@ kbd{font:inherit;font-size:10px;background:#252830;border:1px solid #41444c;bord
 .settings-panel .setting-sub{margin:8px 0 0 24px}
 .tile-star{position:absolute;top:8px;right:8px;z-index:1;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:8px;color:#e5e6ec;background:#1a1c22d9;border:1px solid #3a3e4b;opacity:0;transition:opacity .15s ease}
 .tile-cell:hover .tile-star,.tile-star:focus-visible,.tile-star.on{opacity:1}
-.tile-star.on,.star-button.on{color:#f5c542}
+.tile-star.on,.star-button.on{color:#f0566e}
 @media(hover:none){.tile-star{opacity:1}}

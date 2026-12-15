@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
-  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Star, Tag, Trash2, Workflow, X,
+  Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Heart, Settings, Tag, Trash2, Workflow, X,
 } from 'lucide-react';
 import ImageDescription from './ImageDescription';
 import ImageNotes from './ImageNotes';
@@ -169,7 +169,7 @@ function breadcrumbs(path: string) {
   }))];
 }
 
-const gridKeys: Record<string, string> = { h: 'ArrowLeft', j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' };
+const gridKeys: Record<string, string> = { j: 'ArrowDown', k: 'ArrowUp', l: 'ArrowRight' };
 
 // Index of the tile a grid arrow key moves to from `current`; up/down jump to the nearest tile by position in the adjacent row.
 function adjacentTile(tiles: HTMLElement[], current: number, key: string): number {
@@ -798,10 +798,10 @@ export default function App() {
           cache: 'no-store',
         });
         const result = await response.json().catch(() => ({})) as { error?: string; starred?: boolean };
-        if (!response.ok || result.starred === undefined) throw new Error(result.error || 'Unable to save star (' + response.status + ')');
+        if (!response.ok || result.starred === undefined) throw new Error(result.error || 'Unable to save favorite (' + response.status + ')');
         saved.add(item.path);
       } catch (cause) {
-        failures.push(cause instanceof Error ? cause.message : 'Unable to save star');
+        failures.push(cause instanceof Error ? cause.message : 'Unable to save favorite');
       }
     }));
     if (saved.size) {
@@ -814,7 +814,7 @@ export default function App() {
 
   const toggleStar = (item: LibraryItem) => setStarred([item], !item.starred);
 
-  // With a mixed selection every image gets starred; with all starred already, every image is unstarred.
+  // With a mixed selection every image is favorited; with all favorited already, every image is unfavorited.
   const toggleCheckedStars = () => setStarred(checkedItems, checkedItems.some((item) => !item.starred));
 
   function searchTag(tag: string) {
@@ -919,7 +919,7 @@ export default function App() {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         moveViewer(event.key === 'ArrowLeft' ? -1 : 1);
-      } else if (event.key === 's' || event.key === 'S') {
+      } else if (event.key === 'h' || event.key === 'H') {
         const item = images.find((entry) => entry.path === selected);
         if (item) { event.preventDefault(); void toggleStar(item); }
       }
@@ -928,7 +928,7 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, selectedIndex, images, deleteTarget, bulkDeleteItems, namingSet, deleteRoots, viewerSkip, page, totalPages]);
 
-  // Arrow keys (or h/j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile and S stars the hovered or focused one.
+  // Arrow keys (or j/k/l) move focus between image tiles, up/down by visual row. Enter opens the focused tile and H hearts the hovered or focused one.
   useEffect(() => {
     if (selected || deleteTarget || bulkDeleteItems) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -937,7 +937,7 @@ export default function App() {
       const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('.gallery .tile[data-path]'));
       if (!tiles.length) return;
       const current = tiles.findIndex((tile) => tile === document.activeElement);
-      if ((event.key === 's' || event.key === 'S') && !checked.size) {
+      if ((event.key === 'h' || event.key === 'H') && !checked.size) {
         // With tiles checked, S applies to the selection instead.
         // The tile under the mouse wins over the focused one.
         const hovered = document.querySelector<HTMLButtonElement>('.gallery .tile-cell:hover .tile[data-path]');
@@ -959,12 +959,12 @@ export default function App() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selected, deleteTarget, bulkDeleteItems, checked, images]);
 
-  // Escape clears a grid selection, S stars it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
+  // Escape clears a grid selection, H hearts it and Delete opens the bulk delete confirmation. Changing page or folder also clears it.
   useEffect(() => {
     if (!checked.size || selected || deleteTarget || bulkDeleteItems || bulkTagging || namingSet) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clearChecked();
-      else if ((event.key === 's' || event.key === 'S') && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      else if ((event.key === 'h' || event.key === 'H') && !event.ctrlKey && !event.metaKey && !event.altKey &&
         !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
         event.preventDefault();
         toggleCheckedStars();
@@ -1015,7 +1015,7 @@ export default function App() {
           })}
           <button className={'side-entry root-entry' + (search === 'starred=1' ? ' active' : '')}
             aria-current={search === 'starred=1' ? 'page' : undefined} onClick={() => changeSearch('starred=1')}>
-            <Star size={17} strokeWidth={1.7} aria-hidden="true" /> <span>Starred</span>
+            <Heart size={17} strokeWidth={1.7} aria-hidden="true" /> <span>Favorites</span>
           </button>
           {sets.length > 0 && <div className="side-label side-sets-label">SETS</div>}
           {sets.map((entry) => {
@@ -1175,8 +1175,8 @@ export default function App() {
               <button type="button" onClick={() => setChecked(new Set(images.map((item) => item.path)))}>Select page</button>
               <button type="button" onClick={clearChecked}>Clear</button>
               <button type="button" onClick={() => setBulkTagging(true)}><Tag size={14} /> Tag…</button>
-              <button type="button" title="Star or unstar the selection (S)" onClick={toggleCheckedStars}>
-                <Star size={14} /> {checkedItems.every((item) => item.starred) ? 'Unstar' : 'Star'}
+              <button type="button" title="Add the selection to favorites, or remove it (H)" onClick={toggleCheckedStars}>
+                <Heart size={14} /> {checkedItems.every((item) => item.starred) ? 'Unfavorite' : 'Favorite'}
               </button>
               <span className="set-picker">
                 <button type="button" onClick={() => startAddToSet(checkedItems.map((item) => item.path))} disabled={addingToSet}><FolderPlus size={14} /> Add to Set</button>
@@ -1258,9 +1258,9 @@ export default function App() {
                     </button>
                   )}
                   {item.kind === 'image' && <button type="button" className={'tile-star' + (item.starred ? ' on' : '')}
-                    aria-pressed={Boolean(item.starred)} aria-label={(item.starred ? 'Unstar ' : 'Star ') + item.name}
-                    title={item.starred ? 'Unstar' : 'Star'} onClick={() => void toggleStar(item)}>
-                    <Star size={15} fill={item.starred ? 'currentColor' : 'none'} />
+                    aria-pressed={Boolean(item.starred)} aria-label={(item.starred ? 'Remove from favorites: ' : 'Add to favorites: ') + item.name}
+                    title={item.starred ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleStar(item)}>
+                    <Heart size={15} fill={item.starred ? 'currentColor' : 'none'} />
                   </button>}
                   {item.kind === 'image' && <div className="tile-actions">
                     <a className="tile-action" href={downloadUrl(item)} download={item.name}
@@ -1325,9 +1325,9 @@ export default function App() {
               </select>
             </span>
             <button className={'icon-button star-button' + (selectedItem.starred ? ' on' : '')} aria-pressed={Boolean(selectedItem.starred)}
-              aria-label={(selectedItem.starred ? 'Unstar ' : 'Star ') + selectedItem.name}
-              title={selectedItem.starred ? 'Unstar (S)' : 'Star (S)'} onClick={() => void toggleStar(selectedItem)}>
-              <Star size={20} fill={selectedItem.starred ? 'currentColor' : 'none'} />
+              aria-label={(selectedItem.starred ? 'Remove from favorites: ' : 'Add to favorites: ') + selectedItem.name}
+              title={selectedItem.starred ? 'Remove from favorites (H)' : 'Add to favorites (H)'} onClick={() => void toggleStar(selectedItem)}>
+              <Heart size={20} fill={selectedItem.starred ? 'currentColor' : 'none'} />
             </button>
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
               aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
@@ -1426,7 +1426,7 @@ export default function App() {
         </div>
         <div className="viewer-footer" onClick={(event) => event.stopPropagation()}>
           <span>{selectedIndex + 1} / {images.length} images on this page</span>
-          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>S</kbd> star <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
+          <span><kbd>←</kbd> <kbd>→</kbd> navigate <span className="divider-dot">·</span> <kbd>H</kbd> favorite <span className="divider-dot">·</span> <kbd>Esc</kbd> close{canDelete(selectedItem) && <><span className="divider-dot"> · </span><kbd>Del</kbd> delete</>}</span>
         </div>
       </div>}
 
