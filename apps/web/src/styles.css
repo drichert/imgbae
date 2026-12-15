@@ -226,12 +226,12 @@ h1{margin:0;font-size:clamp(27px,3.5vw,37px);font-weight:690;letter-spacing:-1.2
 .grid-large .tile-preview{height:320px}
 .grid-medium .folder-stack{min-height:306px}
 .grid-large .folder-stack{min-height:388px}
-.tile{display:flex;flex-direction:column;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;color:inherit;text-align:left;min-width:0;transition:border-color .15s ease}
+.tile{display:flex;flex-direction:column;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;color:inherit;text-align:left;min-width:0;transition:border-color .15s ease,transform .15s ease}
 .tile:not(:disabled):hover,.tile-cell:hover>.tile:not(:disabled){border-color:var(--strong-border);transform:translateY(-2px)}
 /* Tile actions are siblings of the tile button, since links and buttons can't nest inside buttons. */
 .tile-cell{position:relative;display:flex;min-width:0}
 .tile-cell>.tile{flex:1}
-.tile-actions{position:absolute;top:44px;right:8px;z-index:1;display:flex;flex-direction:column;gap:6px;opacity:0;transition:opacity .15s ease}
+.tile-actions{position:absolute;top:44px;right:8px;z-index:1;display:flex;flex-direction:column;gap:6px;opacity:0;transition:opacity .15s ease,transform .15s ease}
 .tile-cell:hover .tile-actions,.tile-actions:focus-within{opacity:1;transform:translateY(-2px)}
 .tile-action{display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:8px;color:var(--text);background:var(--panel);border:1px solid var(--border);transition:border-color .15s ease,background .15s ease,color .15s ease}
 .tile-action:hover{border-color:var(--strong-border)}
