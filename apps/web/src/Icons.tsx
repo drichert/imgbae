@@ -18,6 +18,7 @@ const pixels = {
   Check: 'M1 8h2v2h2v2h2v-2h2V8h2V6h2V4h2',
   ChevronLeft: 'M11 2H9v2H7v2H5v4h2v2h2v2h2',
   ChevronRight: 'M5 2h2v2h2v2h2v4H9v2H7v2H5',
+  Copy: 'M5.5 5.5h9v9h-9zM3 10.5H1.5v-9h9V3',
   Download: 'M8.5 1v10M5 8h2v2h3V8h2M2.5 11v3h11v-3',
   HelpCircle: 'M4 1.5h8v2h2v9h-2v2H4v-2H2v-9h2zM6 6V4.5h4v3H8.5V10M8.5 11v2',
   Layers: 'M1 5h3V4h2V3h4v1h2v1h3v1h-3v1h-2v1H6V7H4V6H1zM1 9h3v1h8V9h3M1 12h3v1h8v-1h3',
@@ -126,6 +127,7 @@ export const ArrowUpNarrowWide = themed('ArrowUpNarrowWide', Lucide.ArrowUpNarro
 export const Check = themed('Check', Lucide.Check);
 export const ChevronLeft = themed('ChevronLeft', Lucide.ChevronLeft);
 export const ChevronRight = themed('ChevronRight', Lucide.ChevronRight);
+export const Copy = themed('Copy', Lucide.Copy);
 export const Download = themed('Download', Lucide.Download);
 export const File = themed('File', Lucide.File);
 export const Folder = themed('Folder', Lucide.Folder);

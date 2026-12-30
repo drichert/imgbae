@@ -103,6 +103,10 @@ Both are stored outside your image folders and library: tags in a single JSON fi
 
 Click the heart on a grid tile, or the heart in the viewer, to favorite an image. Press `F` to toggle it: in the viewer it applies to the open image; in the grid, to the tile under the mouse, or the focused tile (the arrow keys move between tiles) when none is hovered. With tiles checked, `F` or the **Favorite** button favorites them all (or unfavorites them all if they already are). The **Favorites** entry in the sidebar lists every favorite across the library. Favorites are saved in `stars.json` beside the tags file, keyed by library path like tags and notes, and deleting an image in imgbae removes it from favorites.
 
+## Copying images
+
+The copy button on a grid tile, or in the viewer, puts the full-resolution image on the clipboard as a PNG, ready to paste into another app. Other formats are converted, and animated or multipage images copy their first frame or page. Browsers only allow this over HTTPS or on `localhost`.
+
 ## Selecting images
 
 In the grid, `P` checks every image on the page and `R` adds the row of the tile under the mouse (or the focused tile) to the selection. `P` replaces the selection. `Esc` clears it.
