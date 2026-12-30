@@ -758,6 +758,15 @@ async function main(): Promise<void> {
     return reply.type('image/webp').header('Cache-Control', 'private, max-age=300').send(buffer);
   });
 
+  // Full-resolution PNG for copying: browsers only reliably accept PNG images on the clipboard.
+  app.get<{ Querystring: PathQuery }>('/api/png', async (request, reply) => {
+    const { file, mime } = await imageFile(request.query.path);
+    reply.type('image/png').header('Cache-Control', 'private, max-age=300');
+    if (mime === 'image/png') return reply.send(createReadStream(file));
+    // Light compression: speed matters more than size for a one-off copy.
+    return reply.send(await sharp(file, { animated: false }).rotate().png({ compressionLevel: 2 }).toBuffer());
+  });
+
   app.get<{ Querystring: ImageQuery }>('/api/image', async (request, reply) => {
     const { file, mime } = await imageFile(request.query.path);
     if (request.query.download === '1') reply.header('Content-Disposition', attachment(basename(file)));

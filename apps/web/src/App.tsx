@@ -2,7 +2,7 @@ import { Heart, Images as BrandIcon } from 'lucide-react';
 import Appearance, { AppearanceProvider } from './Appearance';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Download, File as FileIcon,
+  ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChevronLeft, ChevronRight, Copy, Download, File as FileIcon,
   Check, Folder, FolderPlus, HelpCircle, Image as ImageIcon, Images, Layers, Search, Settings, Tag, Trash2, Workflow, X,
 } from './Icons';
 import ImageDescription from './ImageDescription';
@@ -142,6 +142,14 @@ function resourceUrl(route: string, item: LibraryItem): string {
 }
 function downloadUrl(item: LibraryItem): string {
   return resourceUrl('image', item) + '&download=1';
+}
+async function fetchPng(item: LibraryItem): Promise<Blob> {
+  const response = await fetch(resourceUrl('png', item));
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(result.error || 'Unable to load ' + item.name + ' (' + response.status + ')');
+  }
+  return response.blob();
 }
 function friendlySize(value: number): string {
   if (!value) return '0B';
@@ -818,6 +826,28 @@ function Browser() {
 
   const toggleStar = (item: LibraryItem) => setStarred([item], !item.starred);
 
+  async function copyImage(item: LibraryItem) {
+    if (!window.isSecureContext) {
+      setToast({ message: 'Copying images needs HTTPS or localhost. See "HTTPS" in docs/NETWORK_ACCESS.md.' });
+      return;
+    }
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      setToast({ message: 'This browser does not support copying images.' });
+      return;
+    }
+    setToast({ message: 'Copying ' + item.name + '…' });
+    // Hand over the pending download: waiting for it first can outlast the click's clipboard permission.
+    const png = fetchPng(item);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      setToast({ message: item.name + ' copied to clipboard' });
+    } catch (cause) {
+      // Browsers report a failed download as a generic clipboard error, so prefer the download's own message.
+      const error = await png.then(() => cause, (failure: unknown) => failure);
+      setToast({ message: error instanceof Error ? error.message : 'Unable to copy image' });
+    }
+  }
+
   // With a mixed selection every image is favorited; with all favorited already, every image is unfavorited.
   const toggleCheckedStars = () => setStarred(checkedItems, checkedItems.some((item) => !item.starred));
 
@@ -1287,6 +1317,8 @@ function Browser() {
                     <Heart size={15} fill={item.starred ? 'currentColor' : 'none'} />
                   </button>}
                   {item.kind === 'image' && <div className="tile-actions">
+                    <button type="button" className="tile-action" aria-label={'Copy ' + item.name + ' to clipboard'}
+                      title="Copy image to clipboard" onClick={() => void copyImage(item)}><Copy size={15} /></button>
                     <a className="tile-action" href={downloadUrl(item)} download={item.name}
                       aria-label={'Download ' + item.name} title="Download original"><Download size={16} /></a>
                     {canDelete(item) && (
@@ -1353,6 +1385,8 @@ function Browser() {
               title={selectedItem.starred ? 'Remove from favorites (F)' : 'Add to favorites (F)'} onClick={() => void toggleStar(selectedItem)}>
               <Heart size={20} fill={selectedItem.starred ? 'currentColor' : 'none'} />
             </button>
+            <button type="button" className="icon-button" aria-label={'Copy ' + selectedItem.name + ' to clipboard'}
+              title="Copy image to clipboard" onClick={() => void copyImage(selectedItem)}><Copy size={20} /></button>
             <a className="icon-button" href={downloadUrl(selectedItem)} download={selectedItem.name}
               aria-label={'Download ' + selectedItem.name} title="Download original"><Download size={20} /></a>
             {canDelete(selectedItem) && (
