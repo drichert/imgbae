@@ -64,10 +64,12 @@ test('rejects invalid downscale sizes', async () => {
   );
 });
 
-test('ships the US Trade print presets and Instagram sizes', () => {
+test('ships the US Trade and US Letter print presets and Instagram sizes', () => {
   assert.deepEqual(loadPrintPresets().map(({ name, dim_px, print_specs }) => [name, dim_px, print_specs]), [
     ['US Trade 6x9 (full bleed)', [1875, 2775], { dim_in: [6.25, 9.25], dpi: 300 }],
     ['US Trade 6x9 (no bleed)', [1800, 2700], { dim_in: [6, 9], dpi: 300 }],
+    ['US Letter Portrait 8.5x11', [2550, 3300], { dim_in: [8.5, 11], dpi: 300 }],
+    ['US Letter Landscape 11x8.5', [3300, 2550], { dim_in: [11, 8.5], dpi: 300 }],
     ['Instagram Portrait (4:5)', [1080, 1350], undefined],
     ['Instagram Tall Portrait (3:4)', [1080, 1440], undefined],
   ]);
